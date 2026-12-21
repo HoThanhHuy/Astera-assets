@@ -40,7 +40,7 @@ h1{font-size:20px;margin:0 0 2px}
   <b>What's new</b>
   <ul>
     <li>The whole world is now your Nuvema Town model: its ground, paths, sea, forest edge, three houses and the lab</li>
-    <li>Walk up to any door: it swings open and you can go inside (step on the mat to leave)</li>
+    <li>Step into a doorway and the door swings open, then you go inside (step on the mat to leave)</li>
     <li>You can't walk through buildings, trees or the sea, and the room inside is the same for every door for now</li>
 </ul>
 </div>
@@ -110,14 +110,13 @@ for (let y = 0; y < IN.H; y++) IN.occ.push(new Array(IN.W).fill(false));
 // Doors swing open as you walk up to them: 0 = shut, 1 = wide open.
 function doorWanted(d) {
   if (inside) return false;
-  if (player.x === d.tx && player.y === d.ty) return true;
-  return player.x === d.tx && player.y === d.ty + 1 && player.dir === "up";
+  return player.x === d.tx && player.y === d.ty;      // it only opens as you step into the doorway
 }
 const doorAt = (x, y) => DOORS.find((d) => d.tx === x && d.ty === y);
 
 // Screen fade used when going through a door.
 const fade = { a: 0, state: "none", cb: null };
-function startFade(cb) { fade.state = "out"; fade.cb = cb; held.length = 0; }
+function startFade(cb, wait) { fade.state = wait ? "wait" : "out"; fade.wait = wait || 0; fade.cb = cb; held.length = 0; }
 
 function blocked(x, y) {
   if (inside) return x < 0 || y < 0 || x >= IN.W || y >= IN.H || IN.occ[y][x];
@@ -129,7 +128,6 @@ function tryMove(dir) {
   const [dx, dy] = DIRS[dir];
   const nx = player.x + dx, ny = player.y + dy;
   if (blocked(nx, ny)) return;
-  if (!inside) { const d = doorAt(nx, ny); if (d && d.t < 0.85) return; }     // wait for the door to swing open
   player.fromX = player.x; player.fromY = player.y;   // remember the tile we are leaving
   player.x = nx; player.y = ny;
   player.ox = -dx * T; player.oy = -dy * T;
@@ -160,7 +158,7 @@ function enterHouse(d) {
     inside = true;
     Object.assign(player, { x: IN.spawn.x, y: IN.spawn.y, fromX: IN.spawn.x, fromY: IN.spawn.y, ox: 0, oy: 0, moving: false, dir: "up" });
     d.t = 0;
-  });
+  }, 0.4);                                   // a short pause so you see the door swing open first
 }
 function leaveHouse() {
   startFade(() => {
@@ -194,6 +192,7 @@ function approach(v, target, step) {
 }
 function update(dt) {
   DOORS.forEach((d) => { d.target = doorWanted(d) ? 1 : 0; d.t = approach(d.t, d.target, dt / 0.45); });
+  if (fade.state === "wait") { fade.wait -= dt; if (fade.wait <= 0) fade.state = "out"; return; }
   if (fade.state === "out") { fade.a = Math.min(1, fade.a + dt / 0.28); if (fade.a >= 1) { fade.cb(); fade.state = "in"; } return; }
   if (fade.state === "in") { fade.a = Math.max(0, fade.a - dt / 0.28); if (fade.a <= 0) fade.state = "none"; return; }
   if (state.enc) { state.enc.t += dt; if (state.enc.t > 2.4) state.enc = null; return; }
