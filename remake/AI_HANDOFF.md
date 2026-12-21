@@ -98,3 +98,27 @@ The latest owner correction was: **keep only one path leading north; the rest of
 3. Replace placeholder buildings/terrain with verified repository assets.
 4. Establish the Godot project and test a small playable map slice.
 5. Expand Astera first; treat Seliana as post-game content.
+
+
+## Official technical decision — PC hybrid 2.5D
+
+The owner has confirmed:
+- Target platform: **Windows PC**.
+- Visual approach: **hybrid 2.5D**, inspired by Pokémon Black 2 / White 2.
+- Main engine: **Godot 4.x**.
+- Main language: **GDScript**.
+
+### Rendering architecture
+- Use a **3D world scene** for terrain, buildings, cliffs, water, bridges, props and environmental lighting.
+- Use **2D sprite characters** (player and NPCs), rendered as camera-facing billboards/quads or a controlled sprite-rendering layer so they retain crisp DS-style pixel art.
+- Use a fixed, carefully tuned camera with the original game's oblique/top-down composition. Prefer orthographic or a low-distortion perspective camera; choose after a visual test against reference captures.
+- Use 3D collision and navigation geometry for the environment, but implement player movement on a logical grid / constrained ground plane to preserve Pokémon-style movement.
+- Keep dialogue, menus, battle UI and HUD in Godot's 2D CanvasLayer/UI system.
+- Use separate scenes/systems for overworld, battle, menus and transitions; keep game content data-driven.
+- Preserve native texture pixels with nearest-neighbour filtering. Do not upscale source sprites destructively.
+
+### Project responsibility
+Godot is the authoritative game implementation. Browser/WebGL prototypes may be developed on another AI's branch for visual experiments, but are not the production runtime unless the owner explicitly changes this decision. Do not merge or copy another AI's prototype without review.
+
+### Prototype status correction
+The early Newark GDScript drawing blockout is only a disposable layout mockup. It is not the production map pipeline and must not dictate the final 2.5D architecture. Rebuild Newark using the approved hybrid 3D-world / 2D-sprite approach after the asset audit.
