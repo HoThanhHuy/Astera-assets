@@ -39,7 +39,7 @@ func _build_test_stage() -> void:
 	add_child(grid)
 
 func _add_house() -> void:
-	var house := HOUSE_SCENE.instantiate()
+	var house := HOUSE_SCENE.instantiate() as Node3D
 	house.name = "AccumulaHouse1"
 	house.scale = Vector3.ONE * HOUSE_SCALE
 	add_child(house)
