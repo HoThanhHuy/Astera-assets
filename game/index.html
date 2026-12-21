@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mossveil 3D - Step 1: Nuvema Town</title>
+<meta name="claude:search" content="A small 3D creature-collecting RPG prototype called Mossveil. You walk a pixel-art character around a small 3D town seen from a tilted camera, with houses and a lab you can enter, a forest border, dirt paths and the sea, using the keyboard or on-screen buttons. Tall grass patches can trigger wild creature encounters.">
+<style>
+:root{--bg:#1d2433;--panel:#2a3348;--ink:#eef1f7;--mute:#9aa6c0;--accent:#ffcf5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+h1{font-size:20px;margin:0 0 2px}
+.sub{color:var(--mute);margin:0 0 12px}
+#wrap{width:100%;max-width:640px;position:relative;border:4px solid #0f1420;border-radius:8px;overflow:hidden;background:#0f1420}
+#wrap canvas{width:100%;display:block;image-rendering:pixelated;touch-action:none}
+#hud{position:absolute;left:0;top:0;height:100%;pointer-events:none}
+</style>
+<h1 style="max-width:640px;width:100%">Mossveil 3D</h1>
+<p class="sub" style="max-width:640px;width:100%">Step 1: walking around the town, built from your Nuvema Town 3D model. Arrow keys or WASD. The dark teal tall grass is where wild creatures hide.</p>
+<div id="wrap"><canvas id="game" width="640" height="448" tabindex="0" aria-label="Game screen"></canvas><canvas id="hud" width="640" height="448" aria-hidden="true"></canvas></div>
+<style>
+#pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:6px;margin:14px 0;justify-content:center}
+#pad button{background:var(--panel);color:var(--ink);border:1px solid #3d4967;border-radius:10px;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad button:active{background:#3d4967}
+#pad .u{grid-column:2;grid-row:1}#pad .l{grid-column:1;grid-row:2}#pad .d{grid-column:2;grid-row:2}#pad .r{grid-column:3;grid-row:2}
+.notes{max-width:640px;width:100%;background:var(--panel);border-radius:10px;padding:12px 16px;color:var(--mute)}
+.notes b{color:var(--ink)}
+.notes ul{margin:6px 0 0;padding-left:20px}
+</style>
+<div id="pad" aria-label="On-screen controls">
+  <button class="u" data-dir="up" aria-label="Up">&#9650;</button>
+  <button class="l" data-dir="left" aria-label="Left">&#9664;</button>
+  <button class="d" data-dir="down" aria-label="Down">&#9660;</button>
+  <button class="r" data-dir="right" aria-label="Right">&#9654;</button>
+</div>
+<div class="notes">
+  <b>What's new</b>
+  <ul>
+    <li>The whole world is now your Nuvema Town model: its ground, paths, sea, forest edge, three houses and the lab</li>
+    <li>Walk up to any door: it swings open and you can go inside (step on the mat to leave)</li>
+    <li>You can't walk through buildings, trees or the sea, and the room inside is the same for every door for now</li>
+</ul>
+</div>
+
+<script src="town_data.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+   MOSSVEIL 3D - Step 1: Nuvema Town
+   The world is a GRID of 32 x 32 tiles for the rules (where you can walk), but
+   what you SEE is your 3D town model: ground layers, trees, houses, sea.
+   The grid was made from the model, so walls and trees line up with what you see.
+   ===================================================================== */
+
+// ---------- 1. SETTINGS ----------
+const T = 32;            // size of one tile in pixels (used for the walking animation)
+const MAP_W = 32, MAP_H = 32;     // world size in tiles
+const SPEED = 200;       // pixels per second
+const ENCOUNTER_CHANCE = 0.18;    // chance per tall-grass step
+const canvas = document.getElementById("game");
+
+// ---------- 2. LOADING THE ART ----------
+const townImg = {}, img = {};
+function loadImg(src) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error("Could not load " + src));
+    im.src = src;
+  });
+}
+function loadAll() {
+  const ids = [...new Set([...TOWN.groups.map((g) => g.t), ...TOWN.doors.flatMap((d) => d.parts.map((p) => p.t))])];
+  return Promise.all([
+    ...ids.map((id) => loadImg("town/t_" + id + ".png").then((im) => { townImg[id] = im; })),
+    ...["ki02bx", "ki02bx1"].map((n) => loadImg("town/" + n + ".png").then((im) => { img[n] = im; })),
+  ]);
+}
+
+// ---------- 3. THE MAP RULES ----------
+const occ = TOWN.grid.map((row) => [...row].map((c) => c === "#"));      // true = you can't walk here
+const ground = TOWN.grid.map((row) => new Array(MAP_W).fill("."));       // "g" = tall grass
+const GRASS_PATCHES = [[5, 9, 3, 3], [11, 7, 5, 2], [6, 16, 6, 2], [17, 10, 2, 3]];
+GRASS_PATCHES.forEach(([x, y, w, h]) => { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if (!occ[j][i]) ground[j][i] = "g"; });
+const START = { x: 14, y: 17 };
+const DOORS = TOWN.doors.map((d) => ({ tx: d.tile[0], ty: d.tile[1], hx: d.hinge[0], hz: d.hinge[1], t: 0, target: 0, def: d }));
+let curDoor = null;       // the door you went through
+
+// ---------- 6. THE PLAYER ----------
+const player = { x: START.x, y: START.y, fromX: START.x, fromY: START.y, ox: 0, oy: 0, dir: "down", moving: false, walk: 0 };
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+// A grass tile looks "stepped on" while the player is on it or just leaving it.
+function isStepped(x, y) {
+  return (x === player.x && y === player.y) || (player.moving && x === player.fromX && y === player.fromY);
+}
+// ---- inside a house: a small separate room (built in the renderer below) ----
+let inside = false;
+const IN = { W: 9, H: 8, exit: { x: 4, y: 7 }, spawn: { x: 4, y: 6 }, occ: [] };
+for (let y = 0; y < IN.H; y++) IN.occ.push(new Array(IN.W).fill(false));
+[[0, 0], [1, 0], [0, 1], [1, 1],            // bed
+ [5, 0], [6, 0], [7, 0],                    // bookshelf
+ [8, 0],                                    // plant
+ [6, 3], [7, 3], [6, 4], [7, 4]]            // table and stools
+  .forEach(([x, y]) => { IN.occ[y][x] = true; });
+
+// Doors swing open as you walk up to them: 0 = shut, 1 = wide open.
+function doorWanted(d) {
+  if (inside) return false;
+  if (player.x === d.tx && player.y === d.ty) return true;
+  return player.x === d.tx && player.y === d.ty + 1 && player.dir === "up";
+}
+const doorAt = (x, y) => DOORS.find((d) => d.tx === x && d.ty === y);
+
+// Screen fade used when going through a door.
+const fade = { a: 0, state: "none", cb: null };
+function startFade(cb) { fade.state = "out"; fade.cb = cb; held.length = 0; }
+
+function blocked(x, y) {
+  if (inside) return x < 0 || y < 0 || x >= IN.W || y >= IN.H || IN.occ[y][x];
+  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return true;
+  return occ[y][x];
+}
+function tryMove(dir) {
+  player.dir = dir;
+  const [dx, dy] = DIRS[dir];
+  const nx = player.x + dx, ny = player.y + dy;
+  if (blocked(nx, ny)) return;
+  if (!inside) { const d = doorAt(nx, ny); if (d && d.t < 0.85) return; }     // wait for the door to swing open
+  player.fromX = player.x; player.fromY = player.y;   // remember the tile we are leaving
+  player.x = nx; player.y = ny;
+  player.ox = -dx * T; player.oy = -dy * T;
+  player.moving = true;
+}
+
+// ---------- 7. INPUT ----------
+const held = [];
+const KEYMAP = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right" };
+function press(dir) { if (!held.includes(dir)) held.push(dir); }
+function release(dir) { const i = held.indexOf(dir); if (i >= 0) held.splice(i, 1); }
+addEventListener("keydown", (e) => { const d = KEYMAP[e.key]; if (d) { e.preventDefault(); press(d); } });
+addEventListener("keyup", (e) => { const d = KEYMAP[e.key]; if (d) release(d); });
+addEventListener("blur", () => { held.length = 0; });
+document.querySelectorAll("#pad button").forEach((b) => {
+  const dir = b.dataset.dir;
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); press(dir); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => release(dir)));
+});
+
+// ---------- 8. ENCOUNTERS ----------
+const WILD = ["Mossling", "Emberkit", "Dripple", "Pebbit", "Gustwing"];
+const state = { steps: 0, grassSteps: 0, encounters: 0, enc: null };
+
+function enterHouse(d) {
+  curDoor = d;
+  startFade(() => {
+    inside = true;
+    Object.assign(player, { x: IN.spawn.x, y: IN.spawn.y, fromX: IN.spawn.x, fromY: IN.spawn.y, ox: 0, oy: 0, moving: false, dir: "up" });
+    d.t = 0;
+  });
+}
+function leaveHouse() {
+  startFade(() => {
+    inside = false;
+    const d = curDoor;
+    Object.assign(player, { x: d.tx, y: d.ty, fromX: d.tx, fromY: d.ty, ox: 0, oy: 0, moving: false, dir: "down" });
+    d.t = 1;                                 // the door is open as you step out, and closes behind you
+    tryMove("down");
+  });
+}
+function onArrive() {
+  state.steps++;
+  if (inside) { if (player.x === IN.exit.x && player.y === IN.exit.y) leaveHouse(); return; }
+  const d = doorAt(player.x, player.y);
+  if (d) { enterHouse(d); return; }
+  if (ground[player.y][player.x] === "g") {
+    state.grassSteps++;
+    if (Math.random() < ENCOUNTER_CHANCE) {
+      state.encounters++;
+      state.enc = { t: 0, name: WILD[Math.floor(Math.random() * WILD.length)] };
+      held.length = 0;
+    }
+  }
+}
+
+// ---------- 9. UPDATE ----------
+function approach(v, target, step) {
+  if (v < target) return Math.min(v + step, target);
+  if (v > target) return Math.max(v - step, target);
+  return v;
+}
+function update(dt) {
+  DOORS.forEach((d) => { d.target = doorWanted(d) ? 1 : 0; d.t = approach(d.t, d.target, dt / 0.45); });
+  if (fade.state === "out") { fade.a = Math.min(1, fade.a + dt / 0.28); if (fade.a >= 1) { fade.cb(); fade.state = "in"; } return; }
+  if (fade.state === "in") { fade.a = Math.max(0, fade.a - dt / 0.28); if (fade.a <= 0) fade.state = "none"; return; }
+  if (state.enc) { state.enc.t += dt; if (state.enc.t > 2.4) state.enc = null; return; }
+  if (player.moving) {
+    const step = SPEED * dt;
+    player.walk += step;
+    player.ox = approach(player.ox, 0, step);
+    player.oy = approach(player.oy, 0, step);
+    if (player.ox === 0 && player.oy === 0) { player.moving = false; onArrive(); }
+  }
+  if (!player.moving && !state.enc && held.length) tryMove(held[held.length - 1]);
+}
+
+// ---------- 10. THE 3D RENDERER ----------
+// The game rules above are unchanged. Only the DRAWING is new. The world is now a real 3D
+// scene seen from a tilted camera:
+//   - the ground (grass, paths, pond, flat flowers) is one big picture laid on the floor
+//   - trees, bushes and the player are upright "cards" that always face the camera
+//   - the ledge is real wall geometry, and the house is your 3D model
+// 1 world unit = 1 tile. X runs east, Z runs south (the same as the map columns and rows).
+const hud = document.getElementById("hud");
+const hctx = hud.getContext("2d");
+const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+
+// --- tiny 3D math helpers (4x4 matrices are 16 numbers, column by column) ---
+function mat4Perspective(fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+}
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vnorm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function mat4LookAt(eye, target, up) {
+  const z = vnorm(vsub(eye, target)), x = vnorm(vcross(up, z)), y = vcross(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -vdot(x, eye), -vdot(y, eye), -vdot(z, eye), 1];
+}
+function mat4Mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+    o[c * 4 + r] = s;
+  }
+  return o;
+}
+const mat4ScaleMove = (s, tx, ty, tz) => [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, tx, ty, tz, 1];
+const IDENTITY = mat4ScaleMove(1, 0, 0, 0);
+
+// --- shaders: small programs that run on the graphics card ---
+const FRAG = `#version 300 es
+precision mediump float;
+in vec2 vUV; in vec3 vNor;
+uniform sampler2D uTex; uniform float uCut; uniform float uLit;
+out vec4 outColor;
+void main() {
+  vec4 c = texture(uTex, vUV);
+  if (c.a < uCut) discard;                       // see-through pixels are skipped
+  float l = 1.0;
+  if (uLit > 0.5) l = 0.62 + 0.38 * max(dot(normalize(vNor), normalize(vec3(0.35, 0.8, 0.5))), 0.0);
+  outColor = vec4(c.rgb * l, c.a);
+}`;
+const MESH_VERT = `#version 300 es
+in vec3 aPos; in vec2 aUV; in vec3 aNor;
+uniform mat4 uVP; uniform mat4 uModel;
+out vec2 vUV; out vec3 vNor;
+void main() {
+  gl_Position = uVP * uModel * vec4(aPos, 1.0);
+  vUV = aUV; vNor = mat3(uModel) * aNor;
+}`;
+const BILL_VERT = `#version 300 es
+in vec3 aAnchor; in vec2 aCorner; in vec2 aUV;
+uniform mat4 uVP; uniform vec3 uRight; uniform vec3 uUp;
+out vec2 vUV; out vec3 vNor;
+void main() {
+  vec3 p = aAnchor + uRight * aCorner.x + uUp * aCorner.y;   // a card that faces the camera
+  gl_Position = uVP * vec4(p, 1.0);
+  vUV = aUV; vNor = vec3(0.0, 1.0, 0.0);
+}`;
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("Shader error: " + gl.getShaderInfoLog(s));
+  return s;
+}
+function makeProgram(vs, fs, uniforms) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("Link error: " + gl.getProgramInfoLog(p));
+  p.u = {}; uniforms.forEach((n) => { p.u[n] = gl.getUniformLocation(p, n); });
+  return p;
+}
+
+// --- textures and meshes ---
+function makeTex(src, opt) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, opt && opt.flipY ? 1 : 0);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  const wrap = opt && opt.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);   // crisp pixels
+  if (opt && opt.mip) {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const an = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  return t;
+}
+// Upload interleaved floats and say which numbers are which attribute.
+function makeVAO(prog, floats, layout, indices) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(floats), gl.STATIC_DRAW);
+  const per = layout.reduce((s, l) => s + l[1], 0); let off = 0;
+  for (const [name, size] of layout) {
+    const loc = gl.getAttribLocation(prog, name);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, per * 4, off * 4); off += size;
+  }
+  let count = floats.length / per;
+  if (indices) {
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW); count = indices.length;
+  }
+  gl.bindVertexArray(null);
+  return { vao, buf, count, indexed: !!indices };
+}
+const MESH_LAYOUT = [["aPos", 3], ["aUV", 2], ["aNor", 3]];
+function pushQuad(out, p0, p1, p2, p3, uv0, uv1, uv2, uv3, n) {
+  for (const [p, uv] of [[p0, uv0], [p1, uv1], [p2, uv2], [p0, uv0], [p2, uv2], [p3, uv3]]) out.push(...p, ...uv, ...n);
+}
+
+// ---------- THE SCENE ----------
+let meshProg, billProg, shadowTex, playerTex, scene = {};
+const playerCanvas = document.createElement("canvas"); playerCanvas.width = T; playerCanvas.height = T;
+const pgx = playerCanvas.getContext("2d");
+pgx.imageSmoothingEnabled = false;
+
+// A soft dark blob that sits on the ground under trees and the player.
+function makeShadowCanvas() {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d"), gr = g.createRadialGradient(16, 16, 2, 16, 16, 15);
+  gr.addColorStop(0, "rgba(10,30,20,0.55)"); gr.addColorStop(1, "rgba(10,30,20,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  return c;
+}
+
+// The town model uses 16 model units per tile. We shift it so the model's middle is the middle of our 32x32 map.
+// The ground layers in the model are stacked a few units apart (grass lowest, little tufts highest).
+const S = 1 / 16, GROUND_Y = 0.19;           // GROUND_Y lifts the model so the grass sits at height 0.19
+const PH = 0.38;                              // height of the player's feet (just above the top ground layer)
+const LIT = new Set(["0030", "0031", "0039", "0041", "0042", "0043", "0045", "0046", "0047", "0049", "0067", "0069", "0070", "0071", "0073"]);   // houses, signs, plants: shaded by their faces
+
+function buildScene() {
+  meshProg = makeProgram(MESH_VERT, FRAG, ["uVP", "uModel", "uTex", "uCut", "uLit"]);
+  billProg = makeProgram(BILL_VERT, FRAG, ["uVP", "uRight", "uUp", "uTex", "uCut", "uLit"]);
+  scene.base = [S, 0, 0, 0, 0, S, 0, 0, 0, 0, S, 0, MAP_W / 2, GROUND_Y + 0.19, MAP_H / 2, 1];
+  const mk = (g) => ({ vao: makeVAO(meshProg, g.v, MESH_LAYOUT, g.i), tex: makeTex(townImg[g.t], { repeat: true, flipY: true }), lit: LIT.has(g.t) ? 1 : 0 });
+  scene.opaque = TOWN.groups.filter((g) => !g.blend).map(mk);
+  scene.blend = TOWN.groups.filter((g) => g.blend).map(mk);
+
+  // doors: each one has its own model matrix, and a dark panel behind it (the house model is hollow)
+  const dark = makeTex(cv(1, 1, (g) => { g.fillStyle = "#1b1511"; g.fillRect(0, 0, 1, 1); }));
+  DOORS.forEach((d) => {
+    d.parts = d.def.parts.map(mk);
+    const [x0, x1] = d.def.x, z = d.def.z - 7, pnl = [];
+    pushQuad(pnl, [x0 - 1, 3, z], [x1 + 1, 3, z], [x1 + 1, 34, z], [x0 - 1, 34, z], [0, 0], [1, 0], [1, 1], [0, 1], [0, 0, 1]);
+    d.panel = { vao: makeVAO(meshProg, pnl, MESH_LAYOUT), tex: dark };
+  });
+
+  // tall grass: flat patches laid just above the ground, in two looks (normal / stepped on)
+  const tex = { a: makeTex(img.ki02bx), b: makeTex(img.ki02bx1) };
+  scene.grass = [];
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (ground[y][x] === "g") {
+    const q = []; pushQuad(q, [x, 0.4, y], [x + 1, 0.4, y], [x + 1, 0.4, y + 1], [x, 0.4, y + 1], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+    scene.grass.push({ x, y, vao: makeVAO(meshProg, q, MESH_LAYOUT) });
+  }
+  scene.grassTex = tex;
+
+  scene.playerBill = makeVAO(billProg, new Array(42).fill(0), [["aAnchor", 3], ["aCorner", 2], ["aUV", 2]]);
+  playerTex = makeTex(playerCanvas);
+  shadowTex = makeTex(makeShadowCanvas());
+  scene.playerShadow = makeVAO(meshProg, new Array(48).fill(0), MESH_LAYOUT);
+  buildRoom();
+}
+
+// A door swings open on its hinge (the free edge moves into the house).
+function doorModel(d) {
+  const e = d.t * d.t * (3 - 2 * d.t), a = -Math.PI / 2 * e, c = Math.cos(a), s = Math.sin(a);
+  const R = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
+  const toH = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, d.hx, 0, d.hz, 1], fromH = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -d.hx, 0, -d.hz, 1];
+  return mat4Mul(scene.base, mat4Mul(toH, mat4Mul(R, fromH)));
+}
+
+// ---------- THE ROOM INSIDE THE HOUSE ----------
+function cv(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.imageSmoothingEnabled = false; fn(g, w, h); return c; }
+function buildRoom() {
+  const W = IN.W, H = IN.H, WALL = 2.4;
+  const mats = {
+    wood: cv(32, 32, (g) => { ["#c98f55", "#bf8450", "#d29a60", "#b97c49"].forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * 8, 32, 8); g.fillStyle = "rgba(60,30,10,.35)"; g.fillRect(0, i * 8 + 7, 32, 1); g.fillRect(((i * 11) % 24) + 3, i * 8, 1, 7); }); }),
+    plaster: cv(8, 8, (g) => { g.fillStyle = "#efe2c2"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#e6d7b3"; g.fillRect(1, 2, 2, 1); g.fillRect(5, 6, 2, 1); }),
+    trim: cv(8, 8, (g) => { g.fillStyle = "#7a4a2b"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#8d5a36"; g.fillRect(0, 0, 8, 2); }),
+    bed: cv(8, 8, (g) => { g.fillStyle = "#8b5a34"; g.fillRect(0, 0, 8, 8); }),
+    blanket: cv(16, 16, (g) => { g.fillStyle = "#4e7bb8"; g.fillRect(0, 0, 16, 16); g.fillStyle = "#6c95cf"; for (let i = 0; i < 16; i += 4) g.fillRect(0, i, 16, 2); }),
+    pillow: cv(4, 4, (g) => { g.fillStyle = "#f4f1e8"; g.fillRect(0, 0, 4, 4); }),
+    shelf: cv(32, 32, (g) => { g.fillStyle = "#7a4a2b"; g.fillRect(0, 0, 32, 32); const cols = ["#c0504d", "#4f81bd", "#e8b84a", "#6a9a5b", "#8a5aa8"]; for (let r = 0; r < 3; r++) { g.fillStyle = "#4a2c18"; g.fillRect(0, r * 11 + 9, 32, 2); for (let b = 0; b < 7; b++) { g.fillStyle = cols[(b + r * 2) % 5]; g.fillRect(2 + b * 4, r * 11 + 1 + (b % 2), 3, 8 - (b % 2)); } } }),
+    table: cv(8, 8, (g) => { g.fillStyle = "#c28a50"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#b07a43"; g.fillRect(0, 3, 8, 1); }),
+    rug: cv(24, 18, (g, w, h) => { g.fillStyle = "#a63d40"; g.fillRect(0, 0, w, h); g.fillStyle = "#f0dcb0"; g.fillRect(2, 2, w - 4, h - 4); g.fillStyle = "#a63d40"; g.fillRect(4, 4, w - 8, h - 8); g.fillStyle = "#e8b84a"; g.fillRect(9, 7, 6, 4); }),
+    mat: cv(8, 8, (g) => { g.fillStyle = "#5a3b24"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#7b5334"; g.fillRect(1, 1, 6, 6); }),
+    window: cv(16, 16, (g) => { g.fillStyle = "#6b4226"; g.fillRect(0, 0, 16, 16); g.fillStyle = "#a9d6f2"; g.fillRect(2, 2, 5, 5); g.fillRect(9, 2, 5, 5); g.fillRect(2, 9, 5, 5); g.fillRect(9, 9, 5, 5); g.fillStyle = "#e8f6ff"; g.fillRect(3, 3, 2, 1); g.fillRect(10, 3, 2, 1); }),
+    pot: cv(4, 4, (g) => { g.fillStyle = "#a4582f"; g.fillRect(0, 0, 4, 4); }),
+    leaf: cv(4, 4, (g) => { g.fillStyle = "#4b9a55"; g.fillRect(0, 0, 4, 4); g.fillStyle = "#5fb068"; g.fillRect(0, 0, 4, 1); }),
+  };
+  const R = {}; Object.keys(mats).forEach((k) => { R[k] = []; });
+  const box = (n, x0, y0, z0, x1, y1, z1, u) => {
+    const out = R[n], k = u || 0.5, q = (a, b, c, d, nn, w, h) => pushQuad(out, a, b, c, d, [0, h * k], [w * k, h * k], [w * k, 0], [0, 0], nn);
+    q([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], x1 - x0, y1 - y0);
+    q([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], x1 - x0, y1 - y0);
+    q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], z1 - z0, y1 - y0);
+    q([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], z1 - z0, y1 - y0);
+    pushQuad(out, [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 0], [(x1 - x0) * k, 0], [(x1 - x0) * k, (z1 - z0) * k], [0, (z1 - z0) * k], [0, 1, 0]);
+  };
+  const flat = (n, x0, z0, x1, z1, y) => pushQuad(R[n], [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+  // floor, walls (the front wall is low so you can see in), skirting
+  pushQuad(R.wood, [-0.4, 0, -0.4], [W + 0.4, 0, -0.4], [W + 0.4, 0, H + 0.4], [-0.4, 0, H + 0.4], [0, 0], [(W + 0.8) / 2, 0], [(W + 0.8) / 2, (H + 0.8) / 2], [0, (H + 0.8) / 2], [0, 1, 0]);
+  box("plaster", -0.4, 0, -0.4, W + 0.4, WALL, 0);
+  box("plaster", -0.4, 0, 0, 0, WALL, H);
+  box("plaster", W, 0, 0, W + 0.4, WALL, H);
+  box("trim", -0.4, 0, H, IN.exit.x, 0.9, H + 0.4); box("trim", IN.exit.x + 1, 0, H, W + 0.4, 0.9, H + 0.4);
+  box("trim", 0, 0, 0, W, 0.55, 0.08); box("trim", 0, 0, 0, 0.08, 0.55, H); box("trim", W - 0.08, 0, 0, W, 0.55, H);
+  // window on the back wall
+  pushQuad(R.window, [2.8, 1.0, 0.03], [4.2, 1.0, 0.03], [4.2, 1.95, 0.03], [2.8, 1.95, 0.03], [0, 1], [1, 1], [1, 0], [0, 0], [0, 0, 1]);
+  // bed
+  box("bed", 0.15, 0, 0.1, 1.85, 0.35, 2.0); box("blanket", 0.2, 0.35, 0.85, 1.8, 0.52, 1.95); box("pillow", 0.35, 0.35, 0.2, 1.65, 0.52, 0.8);
+  // bookshelf and plant
+  box("shelf", 5.1, 0, 0.05, 7.9, 1.7, 0.55, 1);
+  box("pot", 8.25, 0, 0.25, 8.75, 0.4, 0.75); box("leaf", 8.2, 0.4, 0.2, 8.8, 1.1, 0.8);
+  // table, stools, rug, doormat
+  box("table", 6.1, 0.62, 3.1, 7.9, 0.72, 3.9);
+  [[6.15, 3.15], [7.7, 3.15], [6.15, 3.7], [7.7, 3.7]].forEach(([x, z]) => box("trim", x, 0, z, x + 0.15, 0.62, z + 0.15));
+  box("table", 6.3, 0, 4.2, 6.8, 0.45, 4.7); box("table", 7.2, 0, 4.2, 7.7, 0.45, 4.7);
+  flat("rug", 3.0, 3.6, 6.0, 6.0, 0.015); flat("mat", IN.exit.x + 0.1, 7.1, IN.exit.x + 0.9, 7.9, 0.015);
+  scene.room = Object.keys(R).filter((k) => R[k].length).map((k) => ({ vao: makeVAO(meshProg, R[k], MESH_LAYOUT), tex: makeTex(mats[k], { repeat: true }) }));
+}
+
+// --- one frame ---
+const CAM = { pitch: 52 * Math.PI / 180, dist: 16.5, fov: 36 * Math.PI / 180 };
+function drawMesh(m, tex, model, cut, lit) {
+  gl.useProgram(meshProg);
+  gl.uniformMatrix4fv(meshProg.u.uModel, false, model || IDENTITY);
+  gl.uniform1f(meshProg.u.uCut, cut); gl.uniform1f(meshProg.u.uLit, lit);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(meshProg.u.uTex, 0);
+  gl.bindVertexArray(m.vao);
+  if (m.indexed) gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); else gl.drawArrays(gl.TRIANGLES, 0, m.count);
+}
+
+let frameRight, frameUp;
+// Sets up the camera (looking down at "tgt" from the south) and the lists of uniforms for this frame.
+function beginFrame(tgt, dist) {
+  const eye = [tgt[0], tgt[1] + dist * Math.sin(CAM.pitch), tgt[2] + dist * Math.cos(CAM.pitch)];
+  const view = mat4LookAt(eye, tgt, [0, 1, 0]);
+  const vp = mat4Mul(mat4Perspective(CAM.fov, canvas.width / canvas.height, 0.5, 80), view);
+  const right = [view[0], view[4], view[8]], camUp = [view[1], view[5], view[9]];
+  const up = vnorm([camUp[0] * 0.6, 1 + (camUp[1] - 1) * 0.6, camUp[2] * 0.6]);   // cards lean back a little
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.10, 0.15, 0.13, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+  gl.useProgram(meshProg); gl.uniformMatrix4fv(meshProg.u.uVP, false, vp);
+  gl.useProgram(billProg); gl.uniformMatrix4fv(billProg.u.uVP, false, vp);
+  gl.uniform3fv(billProg.u.uRight, right); gl.uniform3fv(billProg.u.uUp, up);
+}
+
+// The player: redraw the little picture, then a card at the player's feet.
+function drawPlayerCard(wx, h, pz) {
+  pgx.clearRect(0, 0, T, T); drawPlayer(pgx);
+  gl.useProgram(billProg);
+  gl.uniform1f(billProg.u.uCut, 0.5); gl.uniform1f(billProg.u.uLit, 0); gl.uniform1i(billProg.u.uTex, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, playerTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, playerCanvas);
+  const c = [[-0.5, -0.11], [0.5, -0.11], [0.5, 0.89], [-0.5, 0.89]], uv = [[0, 1], [1, 1], [1, 0], [0, 0]], pv = [];
+  for (const i of [0, 1, 2, 0, 2, 3]) pv.push(wx, h, pz, c[i][0], c[i][1], uv[i][0], uv[i][1]);
+  gl.bindVertexArray(scene.playerBill.vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, scene.playerBill.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pv), gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+function drawPlayerShadow(wx, h, pz) {
+  const ps = []; pushQuad(ps, [wx - 0.4, h + 0.012, pz - 0.22], [wx + 0.4, h + 0.012, pz - 0.22], [wx + 0.4, h + 0.012, pz + 0.22], [wx - 0.4, h + 0.012, pz + 0.22], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+  gl.bindVertexArray(scene.playerShadow.vao); gl.bindBuffer(gl.ARRAY_BUFFER, scene.playerShadow.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ps), gl.DYNAMIC_DRAW);
+  drawMesh(scene.playerShadow, shadowTex, null, 0.01, 0);
+}
+
+function renderRoom() {
+  beginFrame([IN.W / 2, 0.5, IN.H / 2 - 0.2], 13.5);
+  scene.room.forEach((r) => drawMesh(r.vao, r.tex, null, 0, 1));
+  const wx = player.x + player.ox / T + 0.5, wz = player.y + player.oy / T + 0.5;
+  drawPlayerCard(wx, 0, wz + 0.3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  drawPlayerShadow(wx, 0, wz + 0.3);
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+}
+
+function render3D(time) {
+  if (inside) { renderRoom(); drawHud(); return; }
+  const wx = player.x + player.ox / T + 0.5, wz = player.y + player.oy / T + 0.5;
+  beginFrame([Math.max(9, Math.min(MAP_W - 9, wx)), PH + 0.3, Math.max(5.5, Math.min(MAP_H - 11, wz))], CAM.dist);
+
+  // opaque things first (see-through pixels are skipped)
+  scene.opaque.forEach((g) => drawMesh(g.vao, g.tex, scene.base, 0.5, g.lit));
+  DOORS.forEach((d) => {
+    drawMesh(d.panel.vao, d.panel.tex, scene.base, 0, 0);
+    d.parts.forEach((p) => drawMesh(p.vao, p.tex, doorModel(d), 0.5, 1));
+  });
+  scene.grass.forEach((g) => drawMesh(g.vao, isStepped(g.x, g.y) ? scene.grassTex.b : scene.grassTex.a, null, 0.5, 0));
+
+  const pz = wz + 0.3;
+  drawPlayerCard(wx, PH, pz);
+
+  // soft shadows and the translucent layers come last
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  scene.blend.forEach((g) => drawMesh(g.vao, g.tex, scene.base, 0.01, g.lit));
+  drawPlayerShadow(wx, PH, pz);
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+  drawHud();
+}
+
+// --- the 2D overlay: counters, the encounter flash and the message box ---
+function drawPlayer(g) {
+  const bob = player.moving && Math.floor(player.walk / 16) % 2 ? -1 : 0;
+  const legSwap = player.moving ? Math.floor(player.walk / 16) % 2 : 0;
+  g.save();
+  g.translate(0, bob);
+  g.fillStyle = "#3b4a8c";
+  g.fillRect(11, 22 + (legSwap ? 2 : 0), 4, 6 - (legSwap ? 2 : 0));
+  g.fillRect(17, 22 + (legSwap ? 0 : 2), 4, 6 - (legSwap ? 0 : 2));
+  g.fillStyle = "#e8574a"; g.fillRect(9, 13, 14, 10);
+  g.fillStyle = "#f4f4f4"; g.fillRect(9, 20, 14, 2);
+  g.fillStyle = "#f3c9a0"; g.fillRect(9, 4, 14, 10);
+  g.fillStyle = "#2f3d5c"; g.fillRect(8, 1, 16, 6);
+  if (player.dir === "up") g.fillRect(9, 6, 14, 6);
+  if (player.dir === "down") { g.fillStyle = "#1f2a44"; g.fillRect(8, 6, 16, 2); }
+  if (player.dir === "left") { g.fillStyle = "#1f2a44"; g.fillRect(4, 6, 10, 2); }
+  if (player.dir === "right") { g.fillStyle = "#1f2a44"; g.fillRect(18, 6, 10, 2); }
+  g.fillStyle = "#222";
+  if (player.dir === "down") { g.fillRect(12, 10, 2, 2); g.fillRect(18, 10, 2, 2); }
+  if (player.dir === "left") g.fillRect(11, 10, 2, 2);
+  if (player.dir === "right") g.fillRect(19, 10, 2, 2);
+  g.restore();
+}
+
+function textBox(lines) {
+  const h = 20 + lines.length * 22;
+  hctx.fillStyle = "rgba(20,26,40,.92)";
+  hctx.fillRect(16, hud.height - h - 16, hud.width - 32, h);
+  hctx.strokeStyle = "#ffcf5a"; hctx.lineWidth = 3;
+  hctx.strokeRect(17.5, hud.height - h - 14.5, hud.width - 35, h - 3);
+  hctx.fillStyle = "#fff"; hctx.font = "16px ui-monospace, Menlo, Consolas, monospace";
+  lines.forEach((ln, i) => hctx.fillText(ln, 30, hud.height - h + 12 + i * 22));
+}
+
+function drawHud() {
+  hctx.clearRect(0, 0, hud.width, hud.height);
+  if (fade.a > 0) { hctx.fillStyle = `rgba(0,0,0,${fade.a})`; hctx.fillRect(0, 0, hud.width, hud.height); }
+  hctx.fillStyle = "rgba(20,26,40,.75)"; hctx.fillRect(8, 8, 250, 26);
+  hctx.fillStyle = "#fff"; hctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
+  hctx.fillText(`Steps ${state.steps}   Grass ${state.grassSteps}   Wild ${state.encounters}`, 16, 26);
+  if (state.enc) {
+    const t = state.enc.t;
+    if (t < 0.9) {
+      hctx.fillStyle = `rgba(255,255,255,${0.15 + 0.7 * Math.abs(Math.sin(t * 9))})`;
+      hctx.fillRect(0, 0, hud.width, hud.height);
+    } else textBox([`A wild ${state.enc.name} appeared!`, "(Battles arrive in step 2.)"]);
+  }
+}
+
+// ---------- 11. START ----------
+function startLoop() {
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt); render3D(now);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  canvas.focus();
+}
+
+function showError(msg) {
+  hctx.clearRect(0, 0, hud.width, hud.height);
+  hctx.fillStyle = "#ffb4a8"; hctx.font = "16px system-ui, sans-serif"; hctx.fillText(msg, 20, 30);
+}
+if (!gl) showError("This page needs WebGL 2, which your browser doesn't seem to have.");
+else {
+  hctx.fillStyle = "#fff"; hctx.font = "16px system-ui, sans-serif"; hctx.fillText("Loading...", 20, 30);
+  loadAll()
+    .then(() => { buildScene(); startLoop(); })
+    .catch((err) => showError(err.message));
+}
+</script>
+</body>
+</html>
