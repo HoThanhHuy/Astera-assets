@@ -144,3 +144,31 @@ The groups above are a design-oriented catalog classification based on archive n
 **Not yet verified:** image contents, image dimensions, exact texture-to-model dependency completeness for every archive, duplicate texture hashes across ZIPs, visual quality, model scale/orientation for all scenes, and successful Godot import.
 
 The next practical milestone is to extract selected archives into a temporary inspection workspace and preview them, beginning with Nuvema Town, Undella Town, Undella Bay and Humilau City. Keep all originals untouched.
+
+
+## First visual texture spot-check
+
+A small set of loose PNGs already present in the repository was fetched and visually previewed (this does not yet count as previewing every texture inside the ZIPs).
+
+Observed examples:
+
+- Nuvema texture `0001`: small vegetation/foliage-like texture.
+- Nuvema texture `0002`: blue water-like texture.
+- Nuvema texture `0003`: pale sand/ground-like texture.
+- Nuvema texture `0042`: small light-toned material tile.
+- Nuvema texture `0045`: a compact, multi-colour texture atlas / material sheet.
+- Accumula house `t2_house01_01.png`: roof and wall building texture atlas.
+- Accumula house `t2_house01_02.png`: narrow architectural detail texture.
+- Seasonal loose assets include distinct summer foliage, autumn ground/grass and winter/snow vegetation variants.
+
+These previews support the value of the existing loose texture folders for environment art, but texture names and visual appearance alone do not establish their exact in-game material assignment. DAE/OBJ references must be followed before assigning them in a production scene.
+
+### Practical conclusion for Newark
+
+The current source library already has useful visual building blocks for:
+- coastal water surfaces and ground materials;
+- vegetation and seasonal foliage;
+- residential building textures;
+- small material atlases that can be reused as reference when authoring compatible Godot materials.
+
+The most promising next inspection target is the Nuvema Town DAE as a complete scene: preview the model with its linked textures, then compare its terrain, house and laboratory components against the desired Newark layout. The loose PNG previews alone are not enough to approve the model for production.
