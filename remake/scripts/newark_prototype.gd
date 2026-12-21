@@ -13,13 +13,13 @@ var path_a_tex: Texture2D
 var path_b_tex: Texture2D
 
 func _ready() -> void:
-	sea_tex = load("res://../sea_mizu1.png")
-	grass_tex = load("res://../summer/grass01ax.png")
-	sand_tex = load("res://../sand_tex004.png")
-	shore_tex = load("res://../shore01.png")
+	sea_tex = load("res://sea_mizu1.png")
+	grass_tex = load("res://summer/grass01ax.png")
+	sand_tex = load("res://sand_tex004.png")
+	shore_tex = load("res://shore01.png")
 	sea_grass_tex = load("res://sea_grass.png")
-	path_a_tex = load("res://../michi01a.png")
-	path_b_tex = load("res://../michi01b.png")
+	path_a_tex = load("res://michi01a.png")
+	path_b_tex = load("res://michi01b.png")
 	queue_redraw()
 
 func _draw() -> void:
