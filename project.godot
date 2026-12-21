@@ -1,0 +1,17 @@
+; Godot project root for Astera & Seliana.
+config_version=5
+
+[application]
+config/name="Astera & Seliana - Newark Prototype"
+run/main_scene="res://remake/scenes/newark_prototype.tscn"
+
+[display]
+window/size/viewport_width=512
+window/size/viewport_height=384
+window/size/window_width_override=1024
+window/size/window_height_override=768
+window/stretch/mode="viewport"
+
+[rendering]
+renderer/rendering_method="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0
