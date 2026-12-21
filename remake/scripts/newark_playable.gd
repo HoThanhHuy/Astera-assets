@@ -136,7 +136,7 @@ func _build_town() -> void:
 		_build_house("CoastalHome_%02d" % (i + 1), homes[i], roof_mats[i % roof_mats.size()], i % 3)
 
 func _build_house(house_name: String, p: Vector3, roof_mat: Material, style: int) -> void:
-	var house := StaticBody3D.new()
+	var house := Node3D.new()
 	house.name = house_name
 	house.position = p
 	add_child(house)
@@ -157,7 +157,7 @@ func _build_house(house_name: String, p: Vector3, roof_mat: Material, style: int
 		_box(house, Vector3(1.2, 0.15, 0.25), Vector3(0.0, 2.2, 1.95), mats.wood_light)
 
 func _build_research_center() -> void:
-	var lab := StaticBody3D.new()
+	var lab := Node3D.new()
 	lab.name = "Newark_Pokemon_Research_Centre"
 	lab.position = Vector3(0.0, 0.0, -14.5)
 	add_child(lab)
