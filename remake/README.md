@@ -10,6 +10,10 @@ A fan-made, PC-playable reconstruction project targeting the original Nintendo D
 - **Presentation:** original DS-era pixel-art look, proportions, camera framing and UI layout. The PC window may scale the image using integer scaling where possible; it must not redesign the art.
 - **Source assets:** the repository's existing asset collection. Original asset files at the repository root are treated as read-only; project-specific copies/imports and metadata belong under `remake/`.
 
+## Shared design reference
+
+Read [`AI_HANDOFF.md`](AI_HANDOFF.md) before contributing. It records the owner-approved world geography, Newark layout constraints, the single northern exit rule, and collaboration rules for multiple AI contributors.
+
 ## First playable milestone
 
 Build a small vertical slice before attempting the full game:
