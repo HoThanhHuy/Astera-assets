@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Astera & Seliana - Newark Prototype"
-run/main_scene="res://remake/scenes/accumula_house_import_test.tscn"
+run/main_scene="res://remake/scenes/newark_playable.tscn"
 
 [display]
 window/size/viewport_width=512
