@@ -35,7 +35,7 @@ These are selected samples, not yet a complete per-file inventory of all 110 arc
 
 ## Nuvema Town DAE inspection
 
-The loose file `Buildings - Nuvema Town/Nuvema Town.dae` was readable as COLLADA 1.4.1 XML and matches the DAE included in the Nuvema Town archive by Git blob identity.
+The loose file `Buildings - Nuvema Town/Nuvema Town.dae` was readable as COLLADA 1.4.1 XML. Its exact byte-for-byte identity with the DAE member inside the Nuvema Town ZIP has **not** been established.
 
 Verified metadata and structure:
 
@@ -57,7 +57,7 @@ Meaningful named scene nodes/geometries include:
 - `door_t1_01` and `door_t1_02`
 - `t01_kira`
 
-This confirms that at least the Nuvema Town DAE is a composed 3D scene with terrain and separate named objects, rather than one undifferentiated mesh. Its material and texture references are internally consistent with the 45 PNG files in the matching ZIP.
+This confirms that at least the Nuvema Town DAE is a composed 3D scene with terrain and separate named objects, rather than one undifferentiated mesh. A separate filename-level dependency check against the loose `Buildings - Nuvema Town/` folder found all 45 unique PNG references present, with no extra PNG files in that folder left unreferenced. This verifies the loose DAE-to-loose-texture filename set; it does not prove that the ZIP's internal DAE and texture payloads are byte-identical to the loose files.
 
 ## Relevance to Astera / Newark
 
@@ -172,3 +172,21 @@ The current source library already has useful visual building blocks for:
 - small material atlases that can be reused as reference when authoring compatible Godot materials.
 
 The most promising next inspection target is the Nuvema Town DAE as a complete scene: preview the model with its linked textures, then compare its terrain, house and laboratory components against the desired Newark layout. The loose PNG previews alone are not enough to approve the model for production.
+
+
+## Nuvema Town loose dependency check
+
+The DAE's 78 COLLADA image declarations resolve to **45 unique PNG filenames**. These were compared against the loose files in `Buildings - Nuvema Town/` on the source branch:
+
+- DAE unique PNG references: **45**
+- Loose PNG files in the folder: **45**
+- Missing referenced filenames: **0**
+- Loose PNG filenames not referenced by the DAE: **0**
+
+This is a complete filename-level match for the loose DAE and its sibling PNG files. Repeated declarations in the DAE reuse the same texture files, which explains why 78 image declarations resolve to 45 unique images.
+
+**Important distinction:** this check did not compare the ZIP's internal file bytes against the loose files. The ZIP archive's central directory was inspected earlier, but its payload was not extracted for a cryptographic hash comparison. Therefore, do not describe the loose DAE and ZIP-contained DAE as byte-identical based on the current evidence.
+
+### Production implication
+
+The loose Nuvema folder is a self-contained *filename-level* import candidate: its DAE references every PNG present in the folder, and every referenced PNG is present. It is suitable for the next controlled Godot import test, but it is not yet approved for production. Actual import/rendering still needs to verify material conversion, transparency, UVs, scale, orientation, mesh appearance and performance.
