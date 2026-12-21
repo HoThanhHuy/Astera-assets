@@ -123,3 +123,18 @@ Compare captures side-by-side with the original game; verify movement, timing, l
 - Player can face and interact with one NPC/object.
 - A map transition works and returns the player to the expected spawn point.
 - No original root-level asset is modified.
+
+
+## 9. Official platform and rendering architecture
+
+The owner has selected **Windows PC** and **hybrid 2.5D**. The production engine is **Godot 4.x**, using GDScript.
+
+### Scene/rendering split
+- 3D environment: terrain, buildings, cliffs, water, docks, props and lighting.
+- 2D characters: player and NPC sprites rendered as camera-facing billboards/quads or a dedicated sprite layer. Preserve crisp original pixels.
+- Camera: fixed oblique/top-down composition inspired by BW2. Test orthographic versus low-distortion perspective before locking camera parameters.
+- Movement: logical grid-based movement constrained to the 3D ground plane; use 3D collision geometry for blocking and elevation.
+- UI: 2D CanvasLayer for dialogue, menus, HUD and battle interface.
+- Separate scenes for overworld maps, battle, menus and transitions. Keep species, moves, items, dialogue, events and map metadata data-driven.
+
+Browser/WebGL experiments may continue on other AI branches, but Godot is the authoritative production runtime. The first Newark drawing-script blockout is a layout mockup only; it should not be treated as the final map architecture.
