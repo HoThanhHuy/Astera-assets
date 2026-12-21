@@ -190,3 +190,43 @@ This is a complete filename-level match for the loose DAE and its sibling PNG fi
 ### Production implication
 
 The loose Nuvema folder is a self-contained *filename-level* import candidate: its DAE references every PNG present in the folder, and every referenced PNG is present. It is suitable for the next controlled Godot import test, but it is not yet approved for production. Actual import/rendering still needs to verify material conversion, transparency, UVs, scale, orientation, mesh appearance and performance.
+
+
+## Additional loose DAE inspection: Nuvema and Accumula House
+
+A structural scan of the two loose COLLADA files currently available as `.dae` files in the repository gives the following comparison:
+
+| Property | Nuvema Town | Accumula House 1 |
+|---|---:|---:|
+| File size | 848,142 bytes | 25,229 bytes |
+| Geometry entries | 81 | 1 |
+| Visual scenes | 1 | 1 |
+| Node entries | 53 | 1 |
+| Material entries | 79 | 4 |
+| Effect entries | 79 | 4 |
+| Image declarations | 78 | 4 |
+| Unique PNG references | 45 | 4 |
+| Unit / up-axis metadata | meter / Y_UP | not declared |
+
+Nuvema's DAE contains 162 `polylist` blocks and 6,276 polygon-count entries across those blocks (13,068 polygon corners in total). This is a source-structure count, not a runtime triangle count or performance benchmark. The scene includes named objects for terrain, plants, signs, houses, doors and a laboratory. This supports treating it as a composed location scene rather than a single building asset.
+
+### Accumula House 1 dependency check
+
+The loose file `Buildings - Accumula House 1/t2_house01.dae` references exactly four PNG files:
+
+- `h_mado.png`
+- `h_kage.png`
+- `t2_house01_01.png`
+- `t2_house01_02.png`
+
+All four filenames are present beside the DAE, and no additional PNG files are present in that folder. This is another complete filename-level dependency match. The file is a much smaller, single-geometry building asset with four materials/effects, making it a more focused candidate for testing isolated building import and material handling.
+
+**Import caution:** unlike Nuvema's DAE, the Accumula House DAE does not declare a unit or up-axis in the inspected XML header. Its scale and orientation must therefore be checked in Godot rather than assumed. Neither DAE has yet been opened and rendered in a running Godot 4.x project during this audit.
+
+### Recommended import-test order
+
+1. Test Accumula House 1 as a small isolated asset. This narrows the first import test to one geometry and four textures/materials.
+2. Test Nuvema Town as a composed scene. Check terrain, object hierarchy, doors, transparency and the large material set.
+3. Only after those tests, decide whether to use the original DAE scenes directly, extract selected meshes, or rebuild the Newark environment from curated pieces.
+
+This sequence reduces debugging ambiguity: if the small house fails, the problem is likely in general COLLADA/material handling; if the house succeeds but Nuvema does not, the additional complexity of the town scene becomes the focus.
