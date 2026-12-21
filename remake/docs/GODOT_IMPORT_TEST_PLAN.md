@@ -81,3 +81,30 @@ The asset passes only if:
 ## Next asset after this test
 
 Proceed to Nuvema Town only after this small building test establishes a repeatable import preset. Nuvema is substantially more complex (81 geometries, 53 nodes, 79 material/effect entries, and 45 unique texture files), so it should be treated as a separate scene-import test rather than combined with this one.
+
+## Test scene now prepared
+
+A dedicated Godot scene and script are now included:
+- `remake/scenes/accumula_house_import_test.tscn`
+- `remake/scripts/accumula_house_import_test.gd`
+
+The five source files have been copied unchanged into:
+`remake/assets/import_tests/accumula_house_1/`
+
+The project startup scene is temporarily set to this import test so the owner can press F5 immediately. The Newark prototype scene and script remain in the repository and are not deleted.
+
+The test scene uses an initial scale factor of 0.05 as a visual starting point only. This is not a final measured scale. It creates a ground plane, reference grid, camera, directional light, and a small on-screen label. Review the result in Godot and adjust the scale/orientation only after seeing the actual import.
+
+Godot's stable documentation lists COLLADA/DAE as a supported 3D scene import format. Godot recommends glTF for new source pipelines, but the existing DAE source can be tested directly without converting or altering it. See the [Godot 3D format support documentation](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/available_formats.html).
+
+## Owner test checklist
+
+- [ ] Project opens without parse/import errors.
+- [ ] Accumula House appears in the test scene.
+- [ ] Roof, walls, windows, and details have their expected textures.
+- [ ] No missing-texture warnings.
+- [ ] Model is upright and rests at the expected ground level.
+- [ ] Scale looks plausible beside the grid.
+- [ ] No major missing faces or transparency artefacts.
+
+If any item fails, capture the full Godot error text and a screenshot before changing import settings. Keep the original staged files unchanged so the issue can be reproduced.
