@@ -217,10 +217,14 @@ func _build_tree(p: Vector3, scale_factor := 1.0) -> void:
 	_cylinder(tree, 0.72, 1.0, Vector3(0.0, 2.75, 0.0), mats.leaf_light)
 
 func _build_boundaries() -> void:
-	# Soft invisible blockers keep the player on the playable land.
-	_box(self, Vector3(48.0, 2.0, 0.5), Vector3(0.0, 0.8, -21.0), mats.grass, true)
+	# North opening is intentionally left clear as Newark's only road exit.
+	_box(self, Vector3(21.0, 2.0, 0.5), Vector3(-13.5, 0.8, -21.0), mats.grass, true)
+	_box(self, Vector3(21.0, 2.0, 0.5), Vector3(13.5, 0.8, -21.0), mats.grass, true)
 	_box(self, Vector3(0.5, 2.0, 42.0), Vector3(-24.0, 0.8, 0.0), mats.grass, true)
 	_box(self, Vector3(0.5, 2.0, 42.0), Vector3(24.0, 0.8, 0.0), mats.grass, true)
+	# Shoreline blocks swimming, while a gap keeps the pier walkable.
+	_box(self, Vector3(32.0, 2.0, 0.5), Vector3(-8.0, 0.8, 20.5), mats.grass, true)
+	_box(self, Vector3(12.0, 2.0, 0.5), Vector3(18.0, 0.8, 20.5), mats.grass, true)
 	_box(self, Vector3(48.0, 2.0, 0.5), Vector3(0.0, 0.8, 36.0), mats.grass, true)
 
 func _build_player() -> void:
