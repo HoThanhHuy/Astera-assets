@@ -158,7 +158,7 @@ function enterHouse(d) {
     inside = true;
     Object.assign(player, { x: IN.spawn.x, y: IN.spawn.y, fromX: IN.spawn.x, fromY: IN.spawn.y, ox: 0, oy: 0, moving: false, dir: "up" });
     d.t = 0;
-  }, 0.4);                                   // a short pause so you see the door swing open first
+  });
 }
 function leaveHouse() {
   startFade(() => {
