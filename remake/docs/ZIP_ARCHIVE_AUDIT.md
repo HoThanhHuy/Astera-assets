@@ -92,3 +92,55 @@ These are reference priorities, not a claim that their original layouts will be 
 - Validate actual import and rendering in Godot 4.x.
 
 **Important limitation:** this first pass inspected archive directory metadata for 11 selected ZIPs and parsed the loose Nuvema Town DAE as text. It did not yet render the 3D scenes or visually inspect every texture. No files were extracted, renamed, moved or deleted in the source branch.
+
+
+## Complete ZIP central-directory pass (all 110 archives)
+
+A second pass inspected the ZIP central directory of **all 110 archives** on `main`. This verifies filenames, extensions and entry counts without extracting or rendering the payloads.
+
+### Common structure
+
+- Most archives contain one `.dae` model and a set of `.png` textures.
+- **Skyarrow Bridge** contains two DAE files plus PNG textures.
+- Four archives use Wavefront OBJ/MTL instead of the usual single DAE:
+  - `Accumula Town 0`
+  - `Champion's Room`
+  - `Dragonspiral Tower Roof (Cutscene)`
+  - `Village Bridge (1)`
+- The `Village Bridge (1)` archive has a nested `bridge/autumn/` folder and multiple OBJ/MTL files, so it should be treated as a distinct multi-part seasonal asset pack, not merged blindly with `Village Bridge`.
+- `Champion's Room` also has a nested folder entry.
+- The archive naming includes split-area packs (for example Castelia City, Nimbasa City, Aspertia City, Giant Chasm, Victory Road and Virbank Complex). These should be grouped under a shared location in the catalog while retaining each original archive as an individual source.
+
+### Six Victory Road packs checked in the final pass
+
+| Archive | Entries | DAE | PNG |
+|---|---:|---:|---:|
+| Victory Road | 17 | 1 | 16 |
+| Victory Road Area 2 | 45 | 1 | 44 |
+| Victory Road Area 3 | 31 | 1 | 30 |
+| Victory Road Area 4 | 50 | 1 | 49 |
+| Victory Road Area 5 | 18 | 1 | 17 |
+| Victory Road Area 6 | 50 | 1 | 49 |
+
+### Recommended catalog grouping
+
+| Catalog group | Source examples | Potential use in Astera |
+|---|---|---|
+| Coastal / water settlements | Undella Town, Undella Bay, Humilau City, Marine Tube | Newark, beaches, piers, waterfront districts |
+| Small towns / villages | Nuvema Town, Accumula Town, Floccesy Town, Lacunosa Town, Anville Town | Residential layouts and town props |
+| Dense cities / urban districts | Castelia City areas, Nimbasa City areas, Driftveil City, Virbank City | Streets, city blocks, industrial and harbour-town references |
+| Forest / grassland | Pinwheel Forest, Lostlorn Forest, Entree Forest, White Forest, Nature Preserve | Routes, woodland, vegetation composition |
+| Mountain / cave | Chargestone Cave, Twist Mountain, Reversal Mountain, Giant Chasm, Victory Road areas | Cliffs, caves, rocky terrain and vertical spaces |
+| Desert / dry terrain | Desert Resort, Lentimas Town | Arid route and settlement references |
+| Bridges / transport | Skyarrow Bridge, Tubeline Bridge, Marvelous Bridge, Village Bridge | Large structures and route landmarks |
+| Facilities / interiors / special | P2 Laboratory, PWT, Celestial Tower, Champion's Room, Dragonspiral Tower | Special buildings, interiors and landmark design |
+
+The groups above are a design-oriented catalog classification based on archive names. They are not claims that every pack contains reusable standalone props of each type.
+
+## What this pass does and does not prove
+
+**Verified:** all 110 ZIP central directories were readable; archive entry counts and file extensions were inspected. The common DAE+PNG structure and the OBJ/MTL exceptions above are confirmed from those directories.
+
+**Not yet verified:** image contents, image dimensions, exact texture-to-model dependency completeness for every archive, duplicate texture hashes across ZIPs, visual quality, model scale/orientation for all scenes, and successful Godot import.
+
+The next practical milestone is to extract selected archives into a temporary inspection workspace and preview them, beginning with Nuvema Town, Undella Town, Undella Bay and Humilau City. Keep all originals untouched.
