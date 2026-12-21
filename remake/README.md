@@ -46,3 +46,15 @@ The Godot runtime project files and imported game data will be added after the a
 - Do not invent map dimensions, sprite frame layouts or collision data: measure them from the actual files/reference material.
 - Build and test one system at a time.
 - Keep copyrighted game content and assets out of public releases unless the rights holder has authorized distribution. This repository is a fan project, not an official product.
+
+
+## Official platform and engine decision
+
+- Target platform: Windows PC.
+- Visual style: hybrid 2.5D, inspired by Pokémon Black 2 / White 2.
+- Production engine: Godot 4.x.
+- Language: GDScript.
+- Rendering: 3D environments + crisp 2D sprite characters + 2D UI.
+- Browser/WebGL builds are experimental prototypes only unless the owner changes the decision.
+
+See remake/docs/PROJECT_DESIGN.md for the rendering and scene architecture, and remake/AI_HANDOFF.md for the shared contributor rules.
