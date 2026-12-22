@@ -1,4 +1,4 @@
-export function createNewarkWorld(B, scene) {
+function createNewarkWorld(B, scene) {
   const makeMat = (name, hex) => {
     const m = new B.StandardMaterial(name, scene);
     m.diffuseColor = B.Color3.FromHexString(hex);
@@ -117,3 +117,5 @@ export function createNewarkWorld(B, scene) {
     spawn:{x:0,z:10}
   };
 }
+
+window.AsteraWorld = { createNewarkWorld };
