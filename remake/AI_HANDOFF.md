@@ -100,25 +100,39 @@ The latest owner correction was: **keep only one path leading north; the rest of
 5. Expand Astera first; treat Seliana as post-game content.
 
 
-## Official technical decision — PC hybrid 2.5D
+## Current technical decision — Windows PC, Babylon.js browser-first 2.5D
 
-The owner has confirmed:
+This section supersedes the earlier Godot-first decision above. On 2026-12-21/22, the owner accepted moving the active ChatGPT implementation to **Babylon.js** after the Godot workflow proved cumbersome to test. The old Godot work remains preserved on its own branch and is not deleted.
+
+The owner-approved direction:
 - Target platform: **Windows PC**.
+- Active ChatGPT implementation: **Babylon.js**, starting browser-first with WebGL and keeping WebGPU as a possible later rendering path.
 - Visual approach: **hybrid 2.5D**, inspired by Pokémon Black 2 / White 2.
-- Main engine: **Godot 4.x**.
-- Main language: **GDScript**.
+- Use a 3D world for terrain, buildings, cliffs, water, bridges, props and lighting.
+- Use crisp 2D sprites/billboards for player and NPCs when verified sprite assets are integrated.
+- Use a fixed oblique camera, with movement constrained to the ground plane.
+- Keep dialogue, menus, battle UI and HUD in 2D UI layers.
+- Separate overworld, battle, menus, transitions and data-driven game content into modules.
 
-### Rendering architecture
-- Use a **3D world scene** for terrain, buildings, cliffs, water, bridges, props and environmental lighting.
-- Use **2D sprite characters** (player and NPCs), rendered as camera-facing billboards/quads or a controlled sprite-rendering layer so they retain crisp DS-style pixel art.
-- Use a fixed, carefully tuned camera with the original game's oblique/top-down composition. Prefer orthographic or a low-distortion perspective camera; choose after a visual test against reference captures.
-- Use 3D collision and navigation geometry for the environment, but implement player movement on a logical grid / constrained ground plane to preserve Pokémon-style movement.
-- Keep dialogue, menus, battle UI and HUD in Godot's 2D CanvasLayer/UI system.
-- Use separate scenes/systems for overworld, battle, menus and transitions; keep game content data-driven.
-- Preserve native texture pixels with nearest-neighbour filtering. Do not upscale source sprites destructively.
+### Branch isolation
+- ChatGPT's active Babylon.js work: `Astera/babylon`.
+- ChatGPT's earlier Godot work: `Astera/chatgpt` (preserved; do not overwrite).
+- Claude's independent work: `Astera/Claude` (do not overwrite or merge).
+- Never commit AI work to `main`; do not merge another contributor's branch without the owner's explicit direction.
+- Coordinate through this handoff, while keeping code implementations branch-isolated.
 
-### Project responsibility
-Godot is the authoritative game implementation. Browser/WebGL prototypes may be developed on another AI's branch for visual experiments, but are not the production runtime unless the owner explicitly changes this decision. Do not merge or copy another AI's prototype without review.
+### Babylon.js implementation principles
+- Keep the prototype modular: engine/bootstrap, world/map modules, entities, input, UI and game systems should be separated.
+- Keep maps data-driven and self-contained so additional Astera/Seliana locations can be added without rewriting core systems.
+- Use collision/navigation data separate from decorative geometry.
+- Preserve original source assets as read-only; only copy verified assets into derived project folders.
+- Test each playable milestone in the owner's browser before treating it as approved.
 
-### Prototype status correction
-The early Newark GDScript drawing blockout is only a disposable layout mockup. It is not the production map pipeline and must not dictate the final 2.5D architecture. Rebuild Newark using the approved hybrid 3D-world / 2D-sprite approach after the asset audit.
+### Current Babylon prototype status
+- Branch `Astera/babylon` contains `babylon-prototype/`.
+- Newark has a procedural blockout with 15 placeholder houses, a research centre, internal streets, plaza, greenery, beach, pier and harbour hut.
+- The code is being separated into modules under `babylon-prototype/src/`.
+- Player movement and basic obstacle collision are prototype-level only.
+- This is not yet a final pixel-art map, a complete game architecture, or a verified user-tested build.
+- The project should expand incrementally: stabilize Newark movement/camera, integrate verified assets, then build reusable map transitions and game systems.
+
