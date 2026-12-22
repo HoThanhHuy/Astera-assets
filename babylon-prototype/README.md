@@ -22,3 +22,7 @@ A browser-first prototype on branch `Astera/babylon`. This branch is independent
 - `src/entities/player.js`: player placeholder and movement/collision.
 
 This remains an early prototype, not a finished map or game. Geometry is procedural placeholder art; repository BW2 assets will be integrated only after the layout and runtime have been reviewed.
+
+
+## Selected map source
+See [MAP_SELECTION.md](./MAP_SELECTION.md). Newark will use Nuvema Town as its primary source layout, with Undella Town as a coastal visual reference.
