@@ -1,4 +1,4 @@
-export function createPlayer(B, scene, spawn) {
+function createPlayer(B, scene, spawn) {
   const root = new B.TransformNode("player",scene);
   root.position.set(spawn.x,0,spawn.z);
   const coat=new B.StandardMaterial("traveller coat",scene);
@@ -20,7 +20,7 @@ export function createPlayer(B, scene, spawn) {
   return root;
 }
 
-export function updatePlayer(B, player, keys, world, dt) {
+function updatePlayer(B, player, keys, world, dt) {
   let dx=0,dz=0;
   if(keys.has("w")||keys.has("arrowup")) dz-=1;
   if(keys.has("s")||keys.has("arrowdown")) dz+=1;
@@ -46,3 +46,5 @@ export function updatePlayer(B, player, keys, world, dt) {
   const inNorthExit=player.position.x>=world.northExit.minX&&player.position.x<=world.northExit.maxX&&player.position.z<world.northExit.maxZ;
   return {enteredNorth:inNorthExit};
 }
+
+window.AsteraPlayer = { createPlayer, updatePlayer };
