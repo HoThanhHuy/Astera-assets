@@ -41,7 +41,7 @@ function createNewarkWorld(B, scene) {
   const roofSet = [M.red,M.blue,M.green,M.cream];
   const homes = [
     [-27,-19],[-18,-19],[-27,-10],[-18,-10],[-27,1],[-18,1],[-27,12],[-18,12],
-    [18,-19],[27,-19],[18,-10],[27,-10],[18,1],[27,1],[22,13]
+    [20,-19],[27,-19],[20,-10],[27,-10],[20,1],[27,1],[22,13]
   ];
   homes.forEach(([x,z],i) => {
     const root = new B.TransformNode("Newark house "+(i+1),scene);
@@ -61,17 +61,17 @@ function createNewarkWorld(B, scene) {
   });
 
   // Pokémon Research Centre: prominent landmark on the northern side of town.
-  box("research centre body",0,2.05,-15,12,4.1,8,M.lab);
+  box("research centre body",9,2.05,-15,12,4.1,8,M.lab);
   const labRoof=B.MeshBuilder.CreateCylinder("research centre roof",{diameter:14,height:3.1,tessellation:4},scene);
   labRoof.rotation.z=Math.PI/2; labRoof.rotation.y=Math.PI/4; labRoof.scaling.z=.75;
-  labRoof.position.set(0,5.3,-15); labRoof.material=M.labRoof;
-  box("research centre entrance",0,1.2,-10.85,2.1,2.4,.2,M.dark);
-  for(const x of [-4,4]){
+  labRoof.position.set(9,5.3,-15); labRoof.material=M.labRoof;
+  box("research centre entrance",9,1.2,-10.85,2.1,2.4,.2,M.dark);
+  for(const x of [5,13]){
     box("lab window",x,2.2,-10.82,1.8,1.5,.2,M.window);
     box("lab sill",x,1.4,-10.7,2,.16,.35,M.dark);
   }
-  box("research centre sign",0,3.5,-10.72,6.5,.9,.18,M.sign);
-  block(0,-15,13,9);
+  box("research centre sign",9,3.5,-10.72,6.5,.9,.18,M.sign);
+  block(9,-15,13,9);
 
   // Beach pier and small harbour hut; the harbour is scenery, not a map exit.
   ground("pier walkway",8,39,5,18,M.wood);
