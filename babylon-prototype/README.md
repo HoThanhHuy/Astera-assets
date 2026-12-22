@@ -1,28 +1,31 @@
-# Astera — Newark (Babylon.js browser prototype)
+# Astera — Newark (Undella browser prototype)
 
-A browser-first prototype on branch `Astera/babylon`. This branch is independent from Claude's work and does not overwrite the preserved Godot experiments on `Astera/chatgpt`.
+This prototype is on branch `Astera/babylon`, isolated from Claude's branch and the preserved Godot experiments.
 
-## Run
+## Run the map
+
 1. Download this branch as a ZIP and extract it.
 2. Open `babylon-prototype/index.html` in Chrome or Edge.
-3. Keep an internet connection for the Babylon.js CDN script.
+3. Keep an internet connection for the Three.js, ColladaLoader and JSZip CDN scripts.
+4. In the page, choose `babylon-prototype/source-maps/Undella Town.zip`.
+5. Wait for the DAE scene and textures to load.
 
-## Current prototype
-- Procedural 3D coastal-town blockout with 15 placeholder houses.
-- Pokémon Research Centre, internal streets, plaza, trees, beach, pier and harbour hut.
-- Player movement with WASD / arrow keys.
-- Fixed oblique camera that follows the player.
-- Basic collision against buildings and trees.
-- Newark has one intended overland exit: the northern road. The harbour is scenery/destination, not another map exit.
+The map archive stays unchanged. The browser reads it locally and extracts the DAE and image textures in memory; it does not upload the archive anywhere.
 
-## Code layout
-- `index.html`: page shell and Babylon.js loader.
-- `src/main.js`: engine, scene, camera, input loop and HUD.
-- `src/world/newark.js`: Newark geometry, world bounds and collision data.
-- `src/entities/player.js`: player placeholder and movement/collision.
+## Newark adaptation
 
-This remains an early prototype, not a finished map or game. Geometry is procedural placeholder art; repository BW2 assets will be integrated only after the layout and runtime have been reviewed.
+- Undella Town is now the primary map source rather than the old procedural town blockout.
+- The loader attempts to identify blue-colored building meshes and restyle them as the Pokémon Research Centre, adding a sign.
+- A simple placeholder player can be moved with WASD / arrow keys.
+- This is an early visual conversion pass. The Research Centre material detection is heuristic and may need a manual mesh/material adjustment after the first visual review.
+- The final Newark constraints still apply: roughly 15 residential buildings, coastal atmosphere, harbour as a destination (not an overland exit), and exactly one overland exit to the north. Those layout edits are not yet complete in this first source-map loading pass.
 
+## Files
 
-## Selected map source
-See [MAP_SELECTION.md](./MAP_SELECTION.md). Newark now uses Undella Town as its primary source map. Its blue building is planned to become the Pokémon Research Centre; Nuvema is retained as an optional architectural reference.
+- `index.html`: browser shell and library loading.
+- `src/undella-loader.js`: ZIP extraction, DAE parsing, texture resolution, scene framing and Research Centre recoloring.
+- `source-maps/Undella Town.zip`: untouched source archive.
+- `source-maps/Nuvema Town.zip`: optional architectural reference.
+- `MAP_SELECTION.md`: source-map rationale and adaptation brief.
+
+This is not yet a finished game or a final Newark layout. Original source archives are preserved byte-for-byte.
