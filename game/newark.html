@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Astera &amp; Seliana - Newark (prototype)</title>
+<meta name="claude:search" content="A small 3D creature-collecting RPG prototype. You start in Newark, a seaside town at the south-east corner of the continent Astera, and walk around its houses, plaza, research centre, harbour and lighthouse. The only way out of town is a stair up through the cliff to the north.">
+<style>
+:root{--bg:#1d2433;--panel:#2a3348;--ink:#eef1f7;--mute:#9aa6c0;--accent:#ffcf5a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+h1{font-size:20px;margin:0 0 2px}
+.sub{color:var(--mute);margin:0 0 12px}
+#wrap{width:100%;max-width:640px;position:relative;border:4px solid #0f1420;border-radius:8px;overflow:hidden;background:#0f1420}
+#wrap canvas{width:100%;display:block;image-rendering:pixelated;touch-action:none}
+#hud{position:absolute;left:0;top:0;height:100%;pointer-events:none}
+#pad{display:grid;grid-template-columns:repeat(3,64px);grid-template-rows:repeat(2,56px);gap:6px;margin:14px 0;justify-content:center}
+#pad button{background:var(--panel);color:var(--ink);border:1px solid #3d4967;border-radius:10px;font-size:22px;touch-action:none;user-select:none;-webkit-user-select:none}
+#pad button:active{background:#3d4967}
+#pad .u{grid-column:2;grid-row:1}#pad .l{grid-column:1;grid-row:2}#pad .d{grid-column:2;grid-row:2}#pad .r{grid-column:3;grid-row:2}
+.notes{max-width:640px;width:100%;background:var(--panel);border-radius:10px;padding:12px 16px;color:var(--mute);margin-bottom:10px}
+.notes b{color:var(--ink)}
+.notes ul{margin:6px 0 0;padding-left:20px}
+</style>
+</head>
+<body>
+<h1 style="max-width:640px;width:100%">Astera &amp; Seliana - Newark</h1>
+<p class="sub" style="max-width:640px;width:100%">Your starting town, on the south-east tip of Astera. Arrow keys or WASD. Walk into a doorway to go inside.</p>
+<div id="wrap"><canvas id="game" width="640" height="448" tabindex="0" aria-label="Game screen"></canvas><canvas id="hud" width="640" height="448" aria-hidden="true"></canvas></div>
+<div id="pad" aria-label="On-screen controls">
+  <button class="u" data-dir="up" aria-label="Up">&#9650;</button>
+  <button class="l" data-dir="left" aria-label="Left">&#9664;</button>
+  <button class="d" data-dir="down" aria-label="Down">&#9660;</button>
+  <button class="r" data-dir="right" aria-label="Right">&#9654;</button>
+</div>
+<div class="notes">
+  <b>What is in Newark</b>
+  <ul>
+    <li>14 houses, the Research Centre (the big building north-east of the plaza), a plaza with a fountain, the harbour pier with a fishing boat, and a lighthouse on the east beach</li>
+    <li>Forest and a cliff frame the town. <b>The only way out is the stair at the north end of the main street</b>, up through the cliff and the forest. The harbour is not an exit.</li>
+    <li>Houses, the Research Centre and the signs are your Nuvema Town models. The ground, cliff, pier, boat, fountain and lighthouse are simple placeholder shapes for now. Every house shares one generic room inside.</li>
+    <li>Tall dark grass is where wild creatures hide.</li>
+  </ul>
+</div>
+<script src="newark_layout.js"></script>
+<script src="newark_models.js"></script>
+<script>
+"use strict";
+
+/* =====================================================================
+   ASTERA & SELIANA - Newark (browser prototype)
+   The MAP (where things are) lives in newark_layout.js and is checked by a script.
+   This file draws it in 3D and handles walking, doors and encounters.
+   ===================================================================== */
+
+// ---------- 1. SETTINGS ----------
+const T = 32;                       // pixels per tile (used for the walking animation)
+const L = NewarkLayout.buildLayout();
+const MAP_W = L.W, MAP_H = L.H, LHT = L.LHT;
+const SPEED = 200;                  // pixels per second
+const ENCOUNTER_CHANCE = 0.18;
+const canvas = document.getElementById("game");
+
+// ---------- 2. LOADING THE ART ----------
+const townImg = {}, img = {};
+function loadImg(src) {
+  return new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error("Could not load " + src));
+    im.src = src;
+  });
+}
+const EXTRA_TEX = ["0002", "0003", "0025", "0027", "0028", "0009", "0008", "0026", "00010", "0020", "0006"];
+function loadAll() {
+  const ids = new Set(EXTRA_TEX);
+  Object.values(MODELS).forEach((m) => { m.groups.forEach((g) => ids.add(g.t)); if (m.door) m.door.parts.forEach((p) => ids.add(p.t)); });
+  return Promise.all([
+    ...[...ids].map((id) => loadImg("town/t_" + id + ".png").then((im) => { townImg[id] = im; })),
+    ...["ki02bx", "ki02bx1"].map((n) => loadImg("town/" + n + ".png").then((im) => { img[n] = im; })),
+  ]);
+}
+
+// ---------- 3. THE MAP RULES ----------
+const kind = L.kind, ground = L.ground;
+const START = L.START;
+const DOORS = L.buildings.map((b) => ({ b, tx: b.dx, ty: b.dy, t: 0, target: 0, ox: b.dx + 0.5, oz: b.dy + (b.type === "lab" ? 0.15 : 0.25) }));
+let curDoor = null;
+
+// ---------- 6. THE PLAYER ----------
+const player = { x: START.x, y: START.y, fromX: START.x, fromY: START.y, ox: 0, oy: 0, dir: "up", moving: false, walk: 0 };
+const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+function isStepped(x, y) {
+  return (x === player.x && y === player.y) || (player.moving && x === player.fromX && y === player.fromY);
+}
+// ---- inside a house: a small separate room (built in the renderer below) ----
+let inside = false;
+const IN = { W: 9, H: 8, exit: { x: 4, y: 7 }, spawn: { x: 4, y: 6 }, occ: [] };
+for (let y = 0; y < IN.H; y++) IN.occ.push(new Array(IN.W).fill(false));
+[[0, 0], [1, 0], [0, 1], [1, 1], [5, 0], [6, 0], [7, 0], [8, 0], [6, 3], [7, 3], [6, 4], [7, 4]].forEach(([x, y]) => { IN.occ[y][x] = true; });
+
+// Doors only open as you step into the doorway.
+function doorWanted(d) { return !inside && player.x === d.tx && player.y === d.ty; }
+const doorAt = (x, y) => DOORS.find((d) => d.tx === x && d.ty === y);
+
+const fade = { a: 0, state: "none", cb: null };
+function startFade(cb) { fade.state = "out"; fade.cb = cb; held.length = 0; }
+
+// How high the ground is under a point of the map (the cliff ledge is 1.75 up, the stair climbs to it).
+const PIER_H = 0.1, PH = 0.04;
+function surfaceH(wx, wz) {
+  if (wz < L.PLATEAU) return LHT;
+  if (wx >= L.RAMP_X && wx < L.RAMP_X + 2 && wz < L.PLATEAU + 2) return LHT * (L.PLATEAU + 2 - wz) / 2;
+  const tx = Math.floor(wx), ty = Math.floor(wz);
+  if (tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H && kind[ty][tx] === "K") return PIER_H;
+  return 0;
+}
+function tryMove(dir) {
+  player.dir = dir;
+  const [dx, dy] = DIRS[dir];
+  const nx = player.x + dx, ny = player.y + dy;
+  if (inside) { if (nx < 0 || ny < 0 || nx >= IN.W || ny >= IN.H || IN.occ[ny][nx]) return; }
+  else if (!L.canStep(player.x, player.y, nx, ny)) return;
+  player.fromX = player.x; player.fromY = player.y;
+  player.x = nx; player.y = ny;
+  player.ox = -dx * T; player.oy = -dy * T;
+  player.moving = true;
+}
+
+// ---------- 7. INPUT ----------
+const held = [];
+const KEYMAP = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", w: "up", s: "down", a: "left", d: "right", W: "up", S: "down", A: "left", D: "right" };
+function press(dir) { if (!held.includes(dir)) held.push(dir); }
+function release(dir) { const i = held.indexOf(dir); if (i >= 0) held.splice(i, 1); }
+addEventListener("keydown", (e) => { const d = KEYMAP[e.key]; if (d) { e.preventDefault(); press(d); } });
+addEventListener("keyup", (e) => { const d = KEYMAP[e.key]; if (d) release(d); });
+addEventListener("blur", () => { held.length = 0; });
+document.querySelectorAll("#pad button").forEach((b) => {
+  const dir = b.dataset.dir;
+  b.addEventListener("pointerdown", (e) => { e.preventDefault(); press(dir); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, () => release(dir)));
+});
+
+// ---------- 8. ENCOUNTERS, DOORS, THE WAY NORTH ----------
+const WILD = ["Mossling", "Emberkit", "Dripple", "Pebbit", "Gustwing"];
+const state = { steps: 0, grassSteps: 0, encounters: 0, enc: null, msg: null };
+let bannerT = 0;
+
+function enterHouse(d) {
+  curDoor = d;
+  startFade(() => {
+    inside = true;
+    Object.assign(player, { x: IN.spawn.x, y: IN.spawn.y, fromX: IN.spawn.x, fromY: IN.spawn.y, ox: 0, oy: 0, moving: false, dir: "up" });
+    d.t = 0;
+  });
+}
+function leaveHouse() {
+  startFade(() => {
+    inside = false;
+    const d = curDoor;
+    Object.assign(player, { x: d.tx, y: d.ty, fromX: d.tx, fromY: d.ty, ox: 0, oy: 0, moving: false, dir: "down" });
+    d.t = 1;
+    tryMove("down");
+  });
+}
+function onArrive() {
+  state.steps++;
+  if (inside) { if (player.x === IN.exit.x && player.y === IN.exit.y) leaveHouse(); return; }
+  const d = doorAt(player.x, player.y);
+  if (d) { enterHouse(d); return; }
+  if (player.y === 0) { state.msg = { t: 0 }; held.length = 0; return; }       // the one way out of town
+  if (ground[player.y][player.x] === "g") {
+    state.grassSteps++;
+    if (Math.random() < ENCOUNTER_CHANCE) {
+      state.encounters++;
+      state.enc = { t: 0, name: WILD[Math.floor(Math.random() * WILD.length)] };
+      held.length = 0;
+    }
+  }
+}
+
+// ---------- 9. UPDATE ----------
+function approach(v, target, step) {
+  if (v < target) return Math.min(v + step, target);
+  if (v > target) return Math.max(v - step, target);
+  return v;
+}
+function update(dt) {
+  bannerT += dt;
+  DOORS.forEach((d) => { d.target = doorWanted(d) ? 1 : 0; d.t = approach(d.t, d.target, dt / 0.45); });
+  if (fade.state === "out") { fade.a = Math.min(1, fade.a + dt / 0.28); if (fade.a >= 1) { fade.cb(); fade.state = "in"; } return; }
+  if (fade.state === "in") { fade.a = Math.max(0, fade.a - dt / 0.28); if (fade.a <= 0) fade.state = "none"; return; }
+  if (state.enc) { state.enc.t += dt; if (state.enc.t > 2.4) state.enc = null; return; }
+  if (state.msg) { state.msg.t += dt; if (state.msg.t > 2.4) { state.msg = null; tryMove("down"); } return; }
+  if (player.moving) {
+    const step = SPEED * dt;
+    player.walk += step;
+    player.ox = approach(player.ox, 0, step);
+    player.oy = approach(player.oy, 0, step);
+    if (player.ox === 0 && player.oy === 0) { player.moving = false; onArrive(); }
+  }
+  if (!player.moving && !state.enc && !state.msg && held.length) tryMove(held[held.length - 1]);
+}
+
+// ---------- 10. THE 3D RENDERER ----------
+// 1 world unit = 1 tile. X runs east, Z runs south (the same as the map columns and rows).
+const hud = document.getElementById("hud");
+const hctx = hud.getContext("2d");
+const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
+// --- tiny 3D math helpers (4x4 matrices are 16 numbers, column by column) ---
+function mat4Perspective(fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  return [f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0];
+}
+const vsub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const vdot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const vcross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const vnorm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+function mat4LookAt(eye, target, up) {
+  const z = vnorm(vsub(eye, target)), x = vnorm(vcross(up, z)), y = vcross(z, x);
+  return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -vdot(x, eye), -vdot(y, eye), -vdot(z, eye), 1];
+}
+function mat4Mul(a, b) {
+  const o = new Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+    let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+    o[c * 4 + r] = s;
+  }
+  return o;
+}
+const mat4ScaleMove = (s, tx, ty, tz) => [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0, tx, ty, tz, 1];
+const IDENTITY = mat4ScaleMove(1, 0, 0, 0);
+
+// --- shaders: small programs that run on the graphics card ---
+const FRAG = `#version 300 es
+precision mediump float;
+in vec2 vUV; in vec3 vNor;
+uniform sampler2D uTex; uniform float uCut; uniform float uLit;
+out vec4 outColor;
+void main() {
+  vec4 c = texture(uTex, vUV);
+  if (c.a < uCut) discard;                       // see-through pixels are skipped
+  float l = 1.0;
+  if (uLit > 0.5) l = 0.62 + 0.38 * max(dot(normalize(vNor), normalize(vec3(0.35, 0.8, 0.5))), 0.0);
+  outColor = vec4(c.rgb * l, c.a);
+}`;
+const MESH_VERT = `#version 300 es
+in vec3 aPos; in vec2 aUV; in vec3 aNor;
+uniform mat4 uVP; uniform mat4 uModel; uniform vec2 uScroll;
+out vec2 vUV; out vec3 vNor;
+void main() {
+  gl_Position = uVP * uModel * vec4(aPos, 1.0);
+  vUV = aUV + uScroll; vNor = mat3(uModel) * aNor;
+}`;
+const BILL_VERT = `#version 300 es
+in vec3 aAnchor; in vec2 aCorner; in vec2 aUV;
+uniform mat4 uVP; uniform vec3 uRight; uniform vec3 uUp;
+out vec2 vUV; out vec3 vNor;
+void main() {
+  vec3 p = aAnchor + uRight * aCorner.x + uUp * aCorner.y;   // a card that faces the camera
+  gl_Position = uVP * vec4(p, 1.0);
+  vUV = aUV; vNor = vec3(0.0, 1.0, 0.0);
+}`;
+function compile(type, src) {
+  const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error("Shader error: " + gl.getShaderInfoLog(s));
+  return s;
+}
+function makeProgram(vs, fs, uniforms) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs)); gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error("Link error: " + gl.getProgramInfoLog(p));
+  p.u = {}; uniforms.forEach((n) => { p.u[n] = gl.getUniformLocation(p, n); });
+  return p;
+}
+
+// --- textures and meshes ---
+function makeTex(src, opt) {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, opt && opt.flipY ? 1 : 0);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  const wrap = opt && opt.repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);   // crisp pixels
+  if (opt && opt.mip) {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const an = gl.getExtension("EXT_texture_filter_anisotropic");
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  } else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  return t;
+}
+// Upload interleaved floats and say which numbers are which attribute.
+function makeVAO(prog, floats, layout, indices) {
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(floats), gl.STATIC_DRAW);
+  const per = layout.reduce((s, l) => s + l[1], 0); let off = 0;
+  for (const [name, size] of layout) {
+    const loc = gl.getAttribLocation(prog, name);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, per * 4, off * 4); off += size;
+  }
+  let count = floats.length / per;
+  if (indices) {
+    const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW); count = indices.length;
+  }
+  gl.bindVertexArray(null);
+  return { vao, buf, count, indexed: !!indices };
+}
+const MESH_LAYOUT = [["aPos", 3], ["aUV", 2], ["aNor", 3]];
+function pushQuad(out, p0, p1, p2, p3, uv0, uv1, uv2, uv3, n) {
+  for (const [p, uv] of [[p0, uv0], [p1, uv1], [p2, uv2], [p0, uv0], [p2, uv2], [p3, uv3]]) out.push(...p, ...uv, ...n);
+}
+
+// ---------- THE SCENE ----------
+let meshProg, billProg, shadowTex, playerTex, scene = {};
+const playerCanvas = document.createElement("canvas"); playerCanvas.width = T; playerCanvas.height = T;
+const pgx = playerCanvas.getContext("2d");
+pgx.imageSmoothingEnabled = false;
+function makeShadowCanvas() {
+  const c = document.createElement("canvas"); c.width = c.height = 32;
+  const g = c.getContext("2d"), gr = g.createRadialGradient(16, 16, 2, 16, 16, 15);
+  gr.addColorStop(0, "rgba(10,30,20,0.55)"); gr.addColorStop(1, "rgba(10,30,20,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  return c;
+}
+const S = 1 / 16, Y0 = 0.02;                  // the house models use 16 units per tile
+const LIT = new Set(["0030", "0031", "0039", "0041", "0042", "0043", "0045", "0046", "0047", "0049", "0067", "0069", "0070", "0071", "0073"]);
+const BLEND = new Set(["0012", "0015", "0029", "0074"]);
+const ROOF_HUES = [0, 145, -95, 50, -40];     // house roofs come in 5 colours
+
+function cv(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.imageSmoothingEnabled = false; fn(g, w, h); return c; }
+function hueCanvas(im, deg) {
+  const c = cv(im.width, im.height, (g) => g.drawImage(im, 0, 0)), g = c.getContext("2d");
+  const d = g.getImageData(0, 0, c.width, c.height), a = deg * Math.PI / 180, co = Math.cos(a), si = Math.sin(a);
+  const m = [.213 + co * .787 - si * .213, .715 - co * .715 - si * .715, .072 - co * .072 + si * .928,
+    .213 - co * .213 + si * .143, .715 + co * .285 + si * .140, .072 - co * .072 - si * .283,
+    .213 - co * .213 - si * .787, .715 - co * .715 + si * .715, .072 + co * .928 + si * .072];
+  const p = d.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const r = p[i], gg = p[i + 1], b = p[i + 2];
+    p[i] = Math.max(0, Math.min(255, m[0] * r + m[1] * gg + m[2] * b));
+    p[i + 1] = Math.max(0, Math.min(255, m[3] * r + m[4] * gg + m[5] * b));
+    p[i + 2] = Math.max(0, Math.min(255, m[6] * r + m[7] * gg + m[8] * b));
+  }
+  g.putImageData(d, 0, 0);
+  return c;
+}
+const modelTexCache = {};
+function modelTex(t, variant) {                // textures for the model pieces (flipped, because model UVs start at the bottom)
+  const key = t + "_" + (t === "0045" ? variant : 0);
+  if (!modelTexCache[key]) modelTexCache[key] = makeTex(t === "0045" && variant ? hueCanvas(townImg[t], ROOF_HUES[variant]) : townImg[t], { repeat: true, flipY: true });
+  return modelTexCache[key];
+}
+// bake a house/sign template into world space (ox, oz = where its origin point sits)
+function bakeInto(acc, tpl, ox, oz, variant) {
+  tpl.groups.forEach((g) => {
+    const key = g.t + (g.t === "0045" ? "_" + variant : "");
+    const a = acc[key] || (acc[key] = { t: g.t, variant, v: [], i: [] });
+    const base = a.v.length / 8;
+    for (let n = 0; n < g.v.length; n += 8) a.v.push(ox + g.v[n] * S, Y0 + g.v[n + 1] * S, oz + g.v[n + 2] * S, g.v[n + 3], g.v[n + 4], g.v[n + 5], g.v[n + 6], g.v[n + 7]);
+    g.i.forEach((i) => a.i.push(base + i));
+  });
+}
+const solidCache = {};
+function solid(col) { return solidCache[col] || (solidCache[col] = makeTex(cv(4, 4, (g) => { g.fillStyle = col; g.fillRect(0, 0, 4, 4); }))); }
+
+// ----- the ground picture: every tile painted into one big canvas -----
+function fillTiles(g, im, px, py) { for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) g.drawImage(im, px + i * 16, py + j * 16); }
+function wasSea(x, y) { return x < 0 || y < 0 || x >= MAP_W || y >= MAP_H || y >= L.S(x) || x >= L.E(y); }
+function buildGroundCanvas() {
+  const c = document.createElement("canvas"); c.width = MAP_W * T; c.height = MAP_H * T;
+  const g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+  const k = (x, y) => (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) ? "S" : kind[y][x];
+  const grassy = (x, y) => { const q = k(x, y); return q === "G" || q === "U"; };
+  const rim = townImg["0028"];
+  const rimSides = (px, py, mask) => {
+    if (mask & 1) g.drawImage(rim, px, py);
+    if (mask & 4) { g.save(); g.translate(px, py + T); g.scale(1, -1); g.drawImage(rim, 0, 0); g.restore(); }
+    if (mask & 8) { g.save(); g.translate(px, py + T); g.rotate(-Math.PI / 2); g.drawImage(rim, 0, 0); g.restore(); }
+    if (mask & 2) { g.save(); g.translate(px + T, py); g.rotate(Math.PI / 2); g.drawImage(rim, 0, 0); g.restore(); }
+  };
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) {
+    const q = kind[y][x], px = x * T, py = y * T;
+    if (q === "S") continue;
+    if (q === "K" && wasSea(x, y)) continue;                 // the pier is built over the water
+    if (q === "G" || q === "U") {
+      g.drawImage(townImg["0027"], (x % 2) * 32, (y % 2) * 32, 32, 32, px, py, 32, 32);
+      if (q === "U") { g.fillStyle = "rgba(0,40,10,.12)"; g.fillRect(px, py, 32, 32); }
+    } else if (q === "W") {
+      fillTiles(g, townImg["0003"], px, py);
+      if ((x + y) % 2 === 0) { g.fillStyle = "rgba(150,110,60,.10)"; g.fillRect(px, py, 32, 32); }
+    } else {                                                 // B beach, P path, R ramp (under the stair), K pier-on-land
+      fillTiles(g, townImg[q === "B" || q === "K" ? "0025" : "0003"], px, py);
+      const mask = (grassy(x, y - 1) ? 1 : 0) | (grassy(x + 1, y) ? 2 : 0) | (grassy(x, y + 1) ? 4 : 0) | (grassy(x - 1, y) ? 8 : 0);
+      if (mask) rimSides(px, py, mask);
+    }
+    if (q === "B") {                                         // wet sand and foam where the sand meets the sea
+      const sides = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+      sides.forEach(([dx, dy], s) => {
+        if (!wasSea(x + dx, y + dy)) return;
+        const gr = s === 0 ? g.createLinearGradient(0, py, 0, py + 12) : s === 2 ? g.createLinearGradient(0, py + T, 0, py + T - 12) : s === 1 ? g.createLinearGradient(px + T, 0, px + T - 12, 0) : g.createLinearGradient(px, 0, px + 12, 0);
+        gr.addColorStop(0, "rgba(150,110,50,.55)"); gr.addColorStop(1, "rgba(150,110,50,0)");
+        g.fillStyle = gr; g.fillRect(px, py, T, T);
+        g.fillStyle = "rgba(255,255,255,.8)";
+        if (s === 0) g.fillRect(px, py, T, 3); if (s === 2) g.fillRect(px, py + T - 3, T, 3);
+        if (s === 1) g.fillRect(px + T - 3, py, 3, T); if (s === 3) g.fillRect(px, py, 3, T);
+      });
+    }
+    if (y === L.PLATEAU && q !== "R") {                      // shadow at the foot of the cliff
+      const gr = g.createLinearGradient(0, py, 0, py + 16); gr.addColorStop(0, "rgba(0,20,10,.4)"); gr.addColorStop(1, "rgba(0,20,10,0)");
+      g.fillStyle = gr; g.fillRect(px, py, T, 16);
+    }
+  }
+  L.decor.forEach((d) => {
+    const ox = ((d.x * 7 + d.y * 13) % 14), oy = ((d.x * 5 + d.y * 11) % 14);
+    const im = d.t === "flower" ? townImg["00010"] : d.t === "tuft" ? townImg["0020"] : townImg["0006"];
+    g.drawImage(im, d.x * T + ox, d.y * T + oy);
+  });
+  return c;
+}
+
+const MESH_LAYOUT_ = MESH_LAYOUT;
+// primitives used for the pier, boat, fountain and lighthouse (placeholder shapes)
+function addQuadN(out, p0, p1, p2, p3, centre, uvs) {
+  const e1 = vsub(p1, p0), e2 = vsub(p3, p0); let n = vnorm(vcross(e1, e2));
+  const mid = [(p0[0] + p2[0]) / 2, (p0[1] + p2[1]) / 2, (p0[2] + p2[2]) / 2];
+  if (centre && vdot(n, vsub(mid, centre)) < 0) n = [-n[0], -n[1], -n[2]];
+  const u = uvs || [[0, 0], [1, 0], [1, 1], [0, 1]];
+  pushQuad(out, p0, p1, p2, p3, u[0], u[1], u[2], u[3], n);
+}
+function addHex(out, B, Tp) {            // B and Tp: 4 corners each (bottom and top), same order around
+  const c = [0, 0, 0]; [...B, ...Tp].forEach((p) => { c[0] += p[0] / 8; c[1] += p[1] / 8; c[2] += p[2] / 8; });
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; addQuadN(out, B[i], B[j], Tp[j], Tp[i], c); }
+  addQuadN(out, Tp[0], Tp[1], Tp[2], Tp[3], c); addQuadN(out, B[0], B[1], B[2], B[3], c);
+}
+function addBox(out, x0, y0, z0, x1, y1, z1) {
+  addHex(out, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]);
+}
+function addCyl(out, cx, cz, y0, y1, r0, r1, n) {
+  const c = [cx, (y0 + y1) / 2, cz];
+  for (let i = 0; i < n; i++) {
+    const a0 = i / n * Math.PI * 2, a1 = (i + 1) / n * Math.PI * 2;
+    const p = (a, r, y) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
+    addQuadN(out, p(a0, r0, y0), p(a1, r0, y0), p(a1, r1, y1), p(a0, r1, y1), c);
+    if (r1 > 0) pushQuad(out, [cx, y1, cz], p(a0, r1, y1), p(a1, r1, y1), [cx, y1, cz], [0, 0], [0, 0], [1, 1], [0, 0], [0, 1, 0]);
+  }
+}
+const PROP_COL = { stone: "#cfc9bb", stoneD: "#8e8a80", water: "#58b4e6", white: "#f2efe6", red: "#c9453a", dark: "#3a3f4c", glass: "#ffe48a", wood: "#8a5a34", woodD: "#5a3b24", hull: "#3f6fa8", sail: "#f7f3e6", gold: "#e8b84a" };
+
+function buildScene() {
+  meshProg = makeProgram(MESH_VERT, FRAG, ["uVP", "uModel", "uTex", "uCut", "uLit", "uScroll"]);
+  billProg = makeProgram(BILL_VERT, FRAG, ["uVP", "uRight", "uUp", "uTex", "uCut", "uLit"]);
+  const mkV = (v, i) => makeVAO(meshProg, v, MESH_LAYOUT, i);
+
+  // --- ground: a low layer for the whole map and a raised layer for the forest ledge ---
+  const gtex = makeTex(buildGroundCanvas(), { mip: true });
+  const lowq = []; pushQuad(lowq, [0, 0, 0], [MAP_W, 0, 0], [MAP_W, 0, MAP_H], [0, 0, MAP_H], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+  const hiq = []; pushQuad(hiq, [0, LHT, 0], [MAP_W, LHT, 0], [MAP_W, LHT, L.PLATEAU], [0, LHT, L.PLATEAU], [0, 0], [1, 0], [1, L.PLATEAU / MAP_H], [0, L.PLATEAU / MAP_H], [0, 1, 0]);
+  scene.ground = [{ vao: mkV(lowq), tex: gtex }, { vao: mkV(hiq), tex: gtex }];
+
+  // --- the sea ---
+  const sq = [], R = 60; pushQuad(sq, [-R, -0.22, -R], [MAP_W + R, -0.22, -R], [MAP_W + R, -0.22, MAP_H + R], [-R, -0.22, MAP_H + R], [-R / 2, -R / 2], [(MAP_W + R) / 2, -R / 2], [(MAP_W + R) / 2, (MAP_H + R) / 2], [-R / 2, (MAP_H + R) / 2], [0, 1, 0]);
+  scene.sea = { vao: mkV(sq), tex: makeTex(townImg["0002"], { repeat: true }) };
+
+  // --- the cliff, its stair and the ledge's coast wall ---
+  const cliffTex = makeTex(cv(32, Math.round(LHT * 32), (g, w, h) => {
+    g.drawImage(townImg["0008"], 0, 0, 16, 8, 0, 14, 32, 16); g.drawImage(townImg["0008"], 0, 0, 16, 8, 0, 30, 32, 16); g.drawImage(townImg["0008"], 0, 0, 16, 8, 0, 46, 32, 16);
+    g.fillStyle = "rgba(60,30,10,.18)"; for (let y = 24; y < h; y += 14) g.fillRect(0, y, w, 2);
+    g.drawImage(townImg["0009"], 0, 0, 16, 8, 0, 0, 32, 16);
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "rgba(0,0,0,0)"); gr.addColorStop(1, "rgba(0,0,0,.3)"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }), { repeat: true });
+  const cq = [], rq = [];
+  for (let x = 0; x < MAP_W; x++) {
+    if (x === L.RAMP_X || x === L.RAMP_X + 1) continue;
+    if (kind[L.PLATEAU - 1][x] === "S" || kind[L.PLATEAU][x] === "S") continue;
+    pushQuad(cq, [x, LHT, L.PLATEAU], [x + 1, LHT, L.PLATEAU], [x + 1, 0, L.PLATEAU], [x, 0, L.PLATEAU], [0, 0], [1, 0], [1, 1], [0, 1], [0, 0, 1]);
+  }
+  for (let y = 0; y < L.PLATEAU; y++) for (let x = 0; x < MAP_W; x++) if (kind[y][x] !== "S" && wasSea(x + 1, y))
+    pushQuad(cq, [x + 1, LHT, y], [x + 1, LHT, y + 1], [x + 1, -0.22, y + 1], [x + 1, -0.22, y], [0, 0], [1, 0], [1, 1.12], [0, 1.12], [1, 0, 0]);
+  const rx = L.RAMP_X, z0 = L.PLATEAU, z1 = L.PLATEAU + 2;
+  [rx, rx + 2].forEach((x) => pushQuad(rq, [x, LHT, z0], [x, 0, z0], [x, 0, z1], [x, 0, z1], [0, 0], [0, 1], [1, 1], [1, 1], [x === rx ? -1 : 1, 0, 0]));
+  scene.cliff = [{ vao: mkV(cq), tex: cliffTex }, { vao: mkV(rq), tex: cliffTex }];
+  const stairTex = makeTex(cv(64, 64, (g, w, h) => {
+    g.fillStyle = "#e8d9b0"; g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 8; i++) { g.fillStyle = "#c9b27c"; g.fillRect(0, i * 8 + 6, w, 2); g.fillStyle = "#f4e8c4"; g.fillRect(0, i * 8, w, 1); }
+    g.fillStyle = "#8a7a4a"; g.fillRect(0, 0, 3, h); g.fillRect(w - 3, 0, 3, h);
+  }));
+  const stq = []; pushQuad(stq, [rx, LHT, z0], [rx + 2, LHT, z0], [rx + 2, 0.01, z1], [rx, 0.01, z1], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0.6]);
+  scene.stair = { vao: mkV(stq), tex: stairTex };
+
+  // --- houses, the lab and signs: baked from your Nuvema models ---
+  const acc = {};
+  L.buildings.forEach((b, n) => bakeInto(acc, b.type === "lab" ? MODELS.lab : MODELS.house, DOORS[n].ox, DOORS[n].oz, b.roof));
+  bakeInto(acc, MODELS.sign_town, L.signs[0].x + 0.5, L.signs[0].y + 0.5, 0);
+  bakeInto(acc, MODELS.sign_lab, L.signs[1].x + 0.5, L.signs[1].y + 0.5, 0);
+  scene.opaque = []; scene.blend = [];
+  Object.values(acc).forEach((a) => { const m = { vao: mkV(a.v, a.i), tex: modelTex(a.t, a.variant), lit: LIT.has(a.t) ? 1 : 0 }; (BLEND.has(a.t) ? scene.blend : scene.opaque).push(m); });
+  const dark = solid("#1b1511");
+  DOORS.forEach((d) => {
+    const tpl = d.b.type === "lab" ? MODELS.lab.door : MODELS.house.door;
+    d.base = [S, 0, 0, 0, 0, S, 0, 0, 0, 0, S, 0, d.ox, Y0, d.oz, 1];
+    d.hx = tpl.hinge[0]; d.hz = 0;
+    d.parts = tpl.parts.map((p) => ({ vao: mkV(p.v, p.i), tex: modelTex(p.t, 0), lit: 1 }));
+    const pnl = [], zz = -7;
+    pushQuad(pnl, [tpl.x[0] - 1, tpl.y[0], zz], [tpl.x[1] + 1, tpl.y[0], zz], [tpl.x[1] + 1, tpl.y[1], zz], [tpl.x[0] - 1, tpl.y[1], zz], [0, 0], [1, 0], [1, 1], [0, 1], [0, 0, 1]);
+    d.panel = { vao: mkV(pnl), tex: dark };
+  });
+
+  // --- trees: upright cards leaning back like the player card ---
+  const tv = [], up = [0, 0.85, -0.52];
+  L.trees.forEach((t) => {
+    const h = t.y < L.PLATEAU ? LHT : 0, jx = (((t.x * 37 + t.y * 17) % 5) - 2) * 0.07;
+    const w = 1.8 * t.s, ht = 3.6 * t.s, cx = t.x + 0.5 + jx, bz = t.y + 0.85, by = h + 0.02;
+    pushQuad(tv, [cx - w / 2, by, bz], [cx + w / 2, by, bz], [cx + w / 2, by + up[1] * ht, bz + up[2] * ht], [cx - w / 2, by + up[1] * ht, bz + up[2] * ht], [0, 1], [1, 1], [1, 0], [0, 0], [0, 0, 1]);
+  });
+  scene.trees = { vao: mkV(tv), tex: makeTex(townImg["0026"], { repeat: false, mip: false }) };
+
+  // --- placeholder props: pier, fountain, lighthouse, boat ---
+  const props = {}; const P = (k) => props[k] || (props[k] = []);
+  const deckTex = makeTex(cv(32, 32, (g) => { ["#b98a56", "#c4965f", "#b48350", "#bf8f5a"].forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * 8, 32, 8); g.fillStyle = "rgba(50,25,8,.45)"; g.fillRect(0, i * 8 + 7, 32, 1); }); }), { repeat: true });
+  const dq = [];
+  for (let y = L.pier.y0; y <= L.pier.y1; y++) for (let x = L.pier.x0; x <= L.pier.x1; x++) if (kind[y][x] === "K") {
+    pushQuad(dq, [x, PIER_H, y], [x + 1, PIER_H, y], [x + 1, PIER_H, y + 1], [x, PIER_H, y + 1], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+    if (kind[y + 1] && kind[y + 1][x] !== "K") addQuadN(P("woodD"), [x, PIER_H, y + 1], [x + 1, PIER_H, y + 1], [x + 1, -0.1, y + 1], [x, -0.1, y + 1], [x + 0.5, 0, y]);
+    if (kind[y][x - 1] !== "K") addQuadN(P("woodD"), [x, PIER_H, y], [x, PIER_H, y + 1], [x, -0.1, y + 1], [x, -0.1, y], [x + 0.5, 0, y + 0.5]);
+    if (kind[y][x + 1] !== "K") addQuadN(P("woodD"), [x + 1, PIER_H, y], [x + 1, PIER_H, y + 1], [x + 1, -0.1, y + 1], [x + 1, -0.1, y], [x + 0.5, 0, y + 0.5]);
+    if ((x % 2 === 0 || x === L.pier.x1) && (y % 2 === 0)) addBox(P("woodD"), x + 0.04, -0.4, y + 0.04, x + 0.22, PIER_H + 0.3, y + 0.22);
+    if ((x === L.pier.x0 || x === L.pier.x1) && (y % 2 === 0)) addBox(P("wood"), x + (x === L.pier.x0 ? 0.04 : 0.78), PIER_H, y + 0.04, x + (x === L.pier.x0 ? 0.22 : 0.96), PIER_H + 0.5, y + 0.22);
+  }
+  scene.deck = { vao: mkV(dq), tex: deckTex };
+  const f = L.fountain, fx = (f.x0 + f.x1 + 1) / 2, fz = (f.y0 + f.y1 + 1) / 2;
+  addCyl(P("stone"), fx, fz, 0, 0.42, 0.98, 0.98, 20); addCyl(P("stoneD"), fx, fz, 0.42, 0.46, 0.98, 0.78, 20);
+  addCyl(P("water"), fx, fz, 0.38, 0.4, 0.8, 0.8, 20); addCyl(P("stone"), fx, fz, 0.4, 1.0, 0.18, 0.14, 10);
+  addCyl(P("stoneD"), fx, fz, 1.0, 1.08, 0.46, 0.3, 14); addCyl(P("water"), fx, fz, 1.08, 1.1, 0.4, 0.4, 14);
+  const lh = L.lighthouse, lx = lh.x1 + 0.5 - 0.5 + 0.5, lz = lh.y1 + 0.0;      // centre of the 2x2 base
+  const lcx = (lh.x0 + lh.x1 + 1) / 2, lcz = (lh.y0 + lh.y1 + 1) / 2;
+  addCyl(P("stoneD"), lcx, lcz, 0, 0.5, 1.15, 1.05, 14);
+  const bands = [[0.5, 1.9, "white", 0.95, 0.82], [1.9, 3.3, "red", 0.82, 0.7], [3.3, 4.7, "white", 0.7, 0.6], [4.7, 6.0, "red", 0.6, 0.52]];
+  bands.forEach(([a, b, c, r0, r1]) => addCyl(P(c), lcx, lcz, a, b, r0, r1, 14));
+  addCyl(P("dark"), lcx, lcz, 6.0, 6.15, 0.82, 0.82, 14); addCyl(P("stoneD"), lcx, lcz, 6.15, 6.25, 0.8, 0.7, 14);
+  addCyl(P("glass"), lcx, lcz, 6.25, 7.05, 0.42, 0.42, 12); addCyl(P("red"), lcx, lcz, 7.05, 7.7, 0.62, 0.0, 12);
+  addBox(P("dark"), lcx - 0.14, 0.5, lcz + 0.88, lcx + 0.14, 1.3, lcz + 1.0);
+  // fishing boat (bobs on the water)
+  const bx = L.boat.x, bz = L.boat.z, bp = [];
+  const hull = P("hull"); const boatArr = { hull: [], white: [], wood: [], woodD: [], sail: [], red: [] };
+  addHex(boatArr.hull, [[bx - 1.3, -0.3, bz - 0.35], [bx + 1.0, -0.3, bz - 0.35], [bx + 1.0, -0.3, bz + 0.35], [bx - 1.3, -0.3, bz + 0.35]], [[bx - 1.4, 0.3, bz - 0.6], [bx + 1.0, 0.3, bz - 0.6], [bx + 1.0, 0.3, bz + 0.6], [bx - 1.4, 0.3, bz + 0.6]]);
+  addHex(boatArr.hull, [[bx + 1.0, -0.3, bz - 0.35], [bx + 1.9, 0.0, bz - 0.03], [bx + 1.9, 0.0, bz + 0.03], [bx + 1.0, -0.3, bz + 0.35]], [[bx + 1.0, 0.3, bz - 0.6], [bx + 1.9, 0.3, bz - 0.04], [bx + 1.9, 0.3, bz + 0.04], [bx + 1.0, 0.3, bz + 0.6]]);
+  addBox(boatArr.white, bx - 1.1, 0.3, bz - 0.5, bx - 0.1, 0.95, bz + 0.5); addBox(boatArr.red, bx - 1.15, 0.95, bz - 0.55, bx - 0.05, 1.05, bz + 0.55);
+  addBox(boatArr.woodD, bx + 0.45, 0.3, bz - 0.05, bx + 0.55, 2.4, bz + 0.05);
+  addQuadN(boatArr.sail, [bx + 0.5, 0.7, bz], [bx + 0.5, 2.3, bz], [bx - 0.5, 0.75, bz], [bx - 0.5, 0.75, bz], null, [[0, 1], [0, 0], [1, 1], [1, 1]]);
+  scene.boat = Object.keys(boatArr).filter((k) => boatArr[k].length).map((k) => ({ vao: mkV(boatArr[k]), tex: solid(k === "white" ? PROP_COL.white : k === "hull" ? PROP_COL.hull : k === "sail" ? PROP_COL.sail : k === "red" ? PROP_COL.red : k === "wood" ? PROP_COL.wood : PROP_COL.woodD) }));
+  scene.props = Object.keys(props).filter((k) => props[k].length).map((k) => ({ vao: mkV(props[k]), tex: solid(PROP_COL[k] || "#cccccc") }));
+
+  // --- tall grass: flat patches in two looks (normal / stepped on) ---
+  scene.grassTex = { a: makeTex(img.ki02bx), b: makeTex(img.ki02bx1) };
+  scene.grass = [];
+  for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (ground[y][x] === "g") {
+    const q = []; pushQuad(q, [x, 0.05, y], [x + 1, 0.05, y], [x + 1, 0.05, y + 1], [x, 0.05, y + 1], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+    scene.grass.push({ x, y, vao: mkV(q) });
+  }
+  scene.playerBill = makeVAO(billProg, new Array(42).fill(0), [["aAnchor", 3], ["aCorner", 2], ["aUV", 2]]);
+  playerTex = makeTex(playerCanvas);
+  shadowTex = makeTex(makeShadowCanvas());
+  scene.playerShadow = makeVAO(meshProg, new Array(48).fill(0), MESH_LAYOUT);
+  buildRoom();
+}
+
+// A door swings open on its hinge (the free edge moves into the house).
+function doorModel(d) {
+  const e = d.t * d.t * (3 - 2 * d.t), a = -Math.PI / 2 * e, c = Math.cos(a), s = Math.sin(a);
+  const R = [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1];
+  const toH = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, d.hx, 0, d.hz, 1], fromH = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -d.hx, 0, -d.hz, 1];
+  return mat4Mul(d.base, mat4Mul(toH, mat4Mul(R, fromH)));
+}
+function buildRoom() {
+  const W = IN.W, H = IN.H, WALL = 2.4;
+  const mats = {
+    wood: cv(32, 32, (g) => { ["#c98f55", "#bf8450", "#d29a60", "#b97c49"].forEach((c, i) => { g.fillStyle = c; g.fillRect(0, i * 8, 32, 8); g.fillStyle = "rgba(60,30,10,.35)"; g.fillRect(0, i * 8 + 7, 32, 1); g.fillRect(((i * 11) % 24) + 3, i * 8, 1, 7); }); }),
+    plaster: cv(8, 8, (g) => { g.fillStyle = "#efe2c2"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#e6d7b3"; g.fillRect(1, 2, 2, 1); g.fillRect(5, 6, 2, 1); }),
+    trim: cv(8, 8, (g) => { g.fillStyle = "#7a4a2b"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#8d5a36"; g.fillRect(0, 0, 8, 2); }),
+    bed: cv(8, 8, (g) => { g.fillStyle = "#8b5a34"; g.fillRect(0, 0, 8, 8); }),
+    blanket: cv(16, 16, (g) => { g.fillStyle = "#4e7bb8"; g.fillRect(0, 0, 16, 16); g.fillStyle = "#6c95cf"; for (let i = 0; i < 16; i += 4) g.fillRect(0, i, 16, 2); }),
+    pillow: cv(4, 4, (g) => { g.fillStyle = "#f4f1e8"; g.fillRect(0, 0, 4, 4); }),
+    shelf: cv(32, 32, (g) => { g.fillStyle = "#7a4a2b"; g.fillRect(0, 0, 32, 32); const cols = ["#c0504d", "#4f81bd", "#e8b84a", "#6a9a5b", "#8a5aa8"]; for (let r = 0; r < 3; r++) { g.fillStyle = "#4a2c18"; g.fillRect(0, r * 11 + 9, 32, 2); for (let b = 0; b < 7; b++) { g.fillStyle = cols[(b + r * 2) % 5]; g.fillRect(2 + b * 4, r * 11 + 1 + (b % 2), 3, 8 - (b % 2)); } } }),
+    table: cv(8, 8, (g) => { g.fillStyle = "#c28a50"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#b07a43"; g.fillRect(0, 3, 8, 1); }),
+    rug: cv(24, 18, (g, w, h) => { g.fillStyle = "#a63d40"; g.fillRect(0, 0, w, h); g.fillStyle = "#f0dcb0"; g.fillRect(2, 2, w - 4, h - 4); g.fillStyle = "#a63d40"; g.fillRect(4, 4, w - 8, h - 8); g.fillStyle = "#e8b84a"; g.fillRect(9, 7, 6, 4); }),
+    mat: cv(8, 8, (g) => { g.fillStyle = "#5a3b24"; g.fillRect(0, 0, 8, 8); g.fillStyle = "#7b5334"; g.fillRect(1, 1, 6, 6); }),
+    window: cv(16, 16, (g) => { g.fillStyle = "#6b4226"; g.fillRect(0, 0, 16, 16); g.fillStyle = "#a9d6f2"; g.fillRect(2, 2, 5, 5); g.fillRect(9, 2, 5, 5); g.fillRect(2, 9, 5, 5); g.fillRect(9, 9, 5, 5); g.fillStyle = "#e8f6ff"; g.fillRect(3, 3, 2, 1); g.fillRect(10, 3, 2, 1); }),
+    pot: cv(4, 4, (g) => { g.fillStyle = "#a4582f"; g.fillRect(0, 0, 4, 4); }),
+    leaf: cv(4, 4, (g) => { g.fillStyle = "#4b9a55"; g.fillRect(0, 0, 4, 4); g.fillStyle = "#5fb068"; g.fillRect(0, 0, 4, 1); }),
+  };
+  const R = {}; Object.keys(mats).forEach((k) => { R[k] = []; });
+  const box = (n, x0, y0, z0, x1, y1, z1, u) => {
+    const out = R[n], k = u || 0.5, q = (a, b, c, d, nn, w, h) => pushQuad(out, a, b, c, d, [0, h * k], [w * k, h * k], [w * k, 0], [0, 0], nn);
+    q([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], [0, 0, 1], x1 - x0, y1 - y0);
+    q([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [0, 0, -1], x1 - x0, y1 - y0);
+    q([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], [-1, 0, 0], z1 - z0, y1 - y0);
+    q([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [1, 0, 0], z1 - z0, y1 - y0);
+    pushQuad(out, [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], [0, 0], [(x1 - x0) * k, 0], [(x1 - x0) * k, (z1 - z0) * k], [0, (z1 - z0) * k], [0, 1, 0]);
+  };
+  const flat = (n, x0, z0, x1, z1, y) => pushQuad(R[n], [x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+  // floor, walls (the front wall is low so you can see in), skirting
+  pushQuad(R.wood, [-0.4, 0, -0.4], [W + 0.4, 0, -0.4], [W + 0.4, 0, H + 0.4], [-0.4, 0, H + 0.4], [0, 0], [(W + 0.8) / 2, 0], [(W + 0.8) / 2, (H + 0.8) / 2], [0, (H + 0.8) / 2], [0, 1, 0]);
+  box("plaster", -0.4, 0, -0.4, W + 0.4, WALL, 0);
+  box("plaster", -0.4, 0, 0, 0, WALL, H);
+  box("plaster", W, 0, 0, W + 0.4, WALL, H);
+  box("trim", -0.4, 0, H, IN.exit.x, 0.9, H + 0.4); box("trim", IN.exit.x + 1, 0, H, W + 0.4, 0.9, H + 0.4);
+  box("trim", 0, 0, 0, W, 0.55, 0.08); box("trim", 0, 0, 0, 0.08, 0.55, H); box("trim", W - 0.08, 0, 0, W, 0.55, H);
+  // window on the back wall
+  pushQuad(R.window, [2.8, 1.0, 0.03], [4.2, 1.0, 0.03], [4.2, 1.95, 0.03], [2.8, 1.95, 0.03], [0, 1], [1, 1], [1, 0], [0, 0], [0, 0, 1]);
+  // bed
+  box("bed", 0.15, 0, 0.1, 1.85, 0.35, 2.0); box("blanket", 0.2, 0.35, 0.85, 1.8, 0.52, 1.95); box("pillow", 0.35, 0.35, 0.2, 1.65, 0.52, 0.8);
+  // bookshelf and plant
+  box("shelf", 5.1, 0, 0.05, 7.9, 1.7, 0.55, 1);
+  box("pot", 8.25, 0, 0.25, 8.75, 0.4, 0.75); box("leaf", 8.2, 0.4, 0.2, 8.8, 1.1, 0.8);
+  // table, stools, rug, doormat
+  box("table", 6.1, 0.62, 3.1, 7.9, 0.72, 3.9);
+  [[6.15, 3.15], [7.7, 3.15], [6.15, 3.7], [7.7, 3.7]].forEach(([x, z]) => box("trim", x, 0, z, x + 0.15, 0.62, z + 0.15));
+  box("table", 6.3, 0, 4.2, 6.8, 0.45, 4.7); box("table", 7.2, 0, 4.2, 7.7, 0.45, 4.7);
+  flat("rug", 3.0, 3.6, 6.0, 6.0, 0.015); flat("mat", IN.exit.x + 0.1, 7.1, IN.exit.x + 0.9, 7.9, 0.015);
+  scene.room = Object.keys(R).filter((k) => R[k].length).map((k) => ({ vao: makeVAO(meshProg, R[k], MESH_LAYOUT), tex: makeTex(mats[k], { repeat: true }) }));
+}
+
+const CAM = { pitch: 52 * Math.PI / 180, dist: 16.5, fov: 36 * Math.PI / 180 };
+function drawMesh(m, tex, model, cut, lit, scroll) {
+  gl.useProgram(meshProg);
+  gl.uniformMatrix4fv(meshProg.u.uModel, false, model || IDENTITY);
+  gl.uniform1f(meshProg.u.uCut, cut); gl.uniform1f(meshProg.u.uLit, lit);
+  gl.uniform2f(meshProg.u.uScroll, scroll ? scroll[0] : 0, scroll ? scroll[1] : 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(meshProg.u.uTex, 0);
+  gl.bindVertexArray(m.vao);
+  if (m.indexed) gl.drawElements(gl.TRIANGLES, m.count, gl.UNSIGNED_SHORT, 0); else gl.drawArrays(gl.TRIANGLES, 0, m.count);
+}
+function beginFrame(tgt, dist) {
+  const eye = [tgt[0], tgt[1] + dist * Math.sin(CAM.pitch), tgt[2] + dist * Math.cos(CAM.pitch)];
+  const view = mat4LookAt(eye, tgt, [0, 1, 0]);
+  const vp = mat4Mul(mat4Perspective(CAM.fov, canvas.width / canvas.height, 0.5, 90), view);
+  const right = [view[0], view[4], view[8]], camUp = [view[1], view[5], view[9]];
+  const up = vnorm([camUp[0] * 0.6, 1 + (camUp[1] - 1) * 0.6, camUp[2] * 0.6]);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(0.08, 0.2, 0.3, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+  gl.useProgram(meshProg); gl.uniformMatrix4fv(meshProg.u.uVP, false, vp);
+  gl.useProgram(billProg); gl.uniformMatrix4fv(billProg.u.uVP, false, vp);
+  gl.uniform3fv(billProg.u.uRight, right); gl.uniform3fv(billProg.u.uUp, up);
+}
+// The player: redraw the little picture, then a card at the player's feet.
+function drawPlayerCard(wx, h, pz) {
+  pgx.clearRect(0, 0, T, T); drawPlayer(pgx);
+  gl.useProgram(billProg);
+  gl.uniform1f(billProg.u.uCut, 0.5); gl.uniform1f(billProg.u.uLit, 0); gl.uniform1i(billProg.u.uTex, 0);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, playerTex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, playerCanvas);
+  const c = [[-0.5, -0.11], [0.5, -0.11], [0.5, 0.89], [-0.5, 0.89]], uv = [[0, 1], [1, 1], [1, 0], [0, 0]], pv = [];
+  for (const i of [0, 1, 2, 0, 2, 3]) pv.push(wx, h, pz, c[i][0], c[i][1], uv[i][0], uv[i][1]);
+  gl.bindVertexArray(scene.playerBill.vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, scene.playerBill.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pv), gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+function drawPlayerShadow(wx, h, pz) {
+  const ps = []; pushQuad(ps, [wx - 0.4, h + 0.012, pz - 0.22], [wx + 0.4, h + 0.012, pz - 0.22], [wx + 0.4, h + 0.012, pz + 0.22], [wx - 0.4, h + 0.012, pz + 0.22], [0, 0], [1, 0], [1, 1], [0, 1], [0, 1, 0]);
+  gl.bindVertexArray(scene.playerShadow.vao); gl.bindBuffer(gl.ARRAY_BUFFER, scene.playerShadow.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ps), gl.DYNAMIC_DRAW);
+  drawMesh(scene.playerShadow, shadowTex, null, 0.01, 0);
+}
+
+function renderRoom() {
+  beginFrame([IN.W / 2, 0.5, IN.H / 2 - 0.2], 13.5);
+  scene.room.forEach((r) => drawMesh(r.vao, r.tex, null, 0, 1));
+  const wx = player.x + player.ox / T + 0.5, wz = player.y + player.oy / T + 0.5;
+  drawPlayerCard(wx, 0, wz + 0.3);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  drawPlayerShadow(wx, 0, wz + 0.3);
+  gl.depthMask(true); gl.disable(gl.BLEND); gl.bindVertexArray(null);
+}
+
+function render3D(time) {
+  if (inside) { renderRoom(); drawHud(); return; }
+  const wx = player.x + player.ox / T + 0.5, wz = player.y + player.oy / T + 0.5;
+  const h = surfaceH(wx, wz) + PH;
+  beginFrame([Math.max(9, Math.min(MAP_W - 9, wx)), h + 0.3, Math.max(3.5, Math.min(MAP_H - 11, wz))], CAM.dist);
+
+  drawMesh(scene.sea.vao, scene.sea.tex, null, 0, 0, [time * 0.00003, time * 0.000045]);
+  scene.ground.forEach((g) => drawMesh(g.vao, g.tex, null, 0.5, 0));
+  scene.cliff.forEach((c) => drawMesh(c.vao, c.tex, null, 0, 0));
+  drawMesh(scene.stair.vao, scene.stair.tex, null, 0, 0);
+  drawMesh(scene.deck.vao, scene.deck.tex, null, 0, 0);
+  scene.props.forEach((p) => drawMesh(p.vao, p.tex, null, 0, 1));
+  const bob = IDENTITY.slice(); bob[13] = Math.sin(time * 0.0016) * 0.05;
+  scene.boat.forEach((p) => drawMesh(p.vao, p.tex, bob, 0, 1));
+  scene.opaque.forEach((g) => drawMesh(g.vao, g.tex, null, 0.5, g.lit));
+  DOORS.forEach((d) => {
+    drawMesh(d.panel.vao, d.panel.tex, d.base, 0, 0);
+    d.parts.forEach((p) => drawMesh(p.vao, p.tex, doorModel(d), 0.5, 1));
+  });
+  drawMesh(scene.trees.vao, scene.trees.tex, null, 0.5, 0);
+  scene.grass.forEach((g) => drawMesh(g.vao, isStepped(g.x, g.y) ? scene.grassTex.b : scene.grassTex.a, null, 0.5, 0));
+
+  const pz = wz + 0.3;
+  drawPlayerCard(wx, h, pz);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+  scene.blend.forEach((g) => drawMesh(g.vao, g.tex, null, 0.01, g.lit));
+  drawPlayerShadow(wx, h, pz);
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+  drawHud();
+}
+
+function drawPlayer(g) {
+  const bob = player.moving && Math.floor(player.walk / 16) % 2 ? -1 : 0;
+  const legSwap = player.moving ? Math.floor(player.walk / 16) % 2 : 0;
+  g.save();
+  g.translate(0, bob);
+  g.fillStyle = "#3b4a8c";
+  g.fillRect(11, 22 + (legSwap ? 2 : 0), 4, 6 - (legSwap ? 2 : 0));
+  g.fillRect(17, 22 + (legSwap ? 0 : 2), 4, 6 - (legSwap ? 0 : 2));
+  g.fillStyle = "#e8574a"; g.fillRect(9, 13, 14, 10);
+  g.fillStyle = "#f4f4f4"; g.fillRect(9, 20, 14, 2);
+  g.fillStyle = "#f3c9a0"; g.fillRect(9, 4, 14, 10);
+  g.fillStyle = "#2f3d5c"; g.fillRect(8, 1, 16, 6);
+  if (player.dir === "up") g.fillRect(9, 6, 14, 6);
+  if (player.dir === "down") { g.fillStyle = "#1f2a44"; g.fillRect(8, 6, 16, 2); }
+  if (player.dir === "left") { g.fillStyle = "#1f2a44"; g.fillRect(4, 6, 10, 2); }
+  if (player.dir === "right") { g.fillStyle = "#1f2a44"; g.fillRect(18, 6, 10, 2); }
+  g.fillStyle = "#222";
+  if (player.dir === "down") { g.fillRect(12, 10, 2, 2); g.fillRect(18, 10, 2, 2); }
+  if (player.dir === "left") g.fillRect(11, 10, 2, 2);
+  if (player.dir === "right") g.fillRect(19, 10, 2, 2);
+  g.restore();
+}
+
+function textBox(lines) {
+  const h = 20 + lines.length * 22;
+  hctx.fillStyle = "rgba(20,26,40,.92)";
+  hctx.fillRect(16, hud.height - h - 16, hud.width - 32, h);
+  hctx.strokeStyle = "#ffcf5a"; hctx.lineWidth = 3;
+  hctx.strokeRect(17.5, hud.height - h - 14.5, hud.width - 35, h - 3);
+  hctx.fillStyle = "#fff"; hctx.font = "16px ui-monospace, Menlo, Consolas, monospace";
+  lines.forEach((ln, i) => hctx.fillText(ln, 30, hud.height - h + 12 + i * 22));
+}
+
+function drawHud() {
+  hctx.clearRect(0, 0, hud.width, hud.height);
+  if (fade.a > 0) { hctx.fillStyle = `rgba(0,0,0,${fade.a})`; hctx.fillRect(0, 0, hud.width, hud.height); }
+  hctx.fillStyle = "rgba(20,26,40,.75)"; hctx.fillRect(8, 8, 250, 26);
+  hctx.fillStyle = "#fff"; hctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
+  hctx.fillText(`Steps ${state.steps}   Grass ${state.grassSteps}   Wild ${state.encounters}`, 16, 26);
+  if (bannerT < 4 && !inside) {
+    const a = Math.min(1, bannerT / 0.5, (4 - bannerT) / 0.8);
+    hctx.globalAlpha = Math.max(0, a); hctx.fillStyle = "rgba(20,26,40,.85)"; hctx.fillRect(hud.width / 2 - 110, 50, 220, 44);
+    hctx.strokeStyle = "#ffcf5a"; hctx.lineWidth = 2; hctx.strokeRect(hud.width / 2 - 108, 52, 216, 40);
+    hctx.fillStyle = "#fff"; hctx.font = "bold 22px system-ui, sans-serif"; hctx.textAlign = "center"; hctx.fillText("Newark", hud.width / 2, 80); hctx.textAlign = "left"; hctx.globalAlpha = 1;
+  }
+  if (state.msg) textBox(["Route 1 lies to the north.", "(That part of Astera comes later. Heading back.)"]);
+  if (state.enc) {
+    const t = state.enc.t;
+    if (t < 0.9) {
+      hctx.fillStyle = `rgba(255,255,255,${0.15 + 0.7 * Math.abs(Math.sin(t * 9))})`;
+      hctx.fillRect(0, 0, hud.width, hud.height);
+    } else textBox([`A wild ${state.enc.name} appeared!`, "(Battles arrive in a later step.)"]);
+  }
+}
+
+// ---------- 11. START ----------
+function startLoop() {
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    update(dt); render3D(now);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  canvas.focus();
+}
+
+function showError(msg) {
+  hctx.clearRect(0, 0, hud.width, hud.height);
+  hctx.fillStyle = "#ffb4a8"; hctx.font = "16px system-ui, sans-serif"; hctx.fillText(msg, 20, 30);
+}
+if (!gl) showError("This page needs WebGL 2, which your browser doesn't seem to have.");
+else {
+  hctx.fillStyle = "#fff"; hctx.font = "16px system-ui, sans-serif"; hctx.fillText("Loading...", 20, 30);
+  loadAll()
+    .then(() => { buildScene(); startLoop(); })
+    .catch((err) => showError(err.message));
+}
+</script>
+</body>
+</html>
