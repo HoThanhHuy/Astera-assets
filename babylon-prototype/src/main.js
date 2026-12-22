@@ -1,6 +1,3 @@
-import { createNewarkWorld } from "./world/newark.js";
-import { createPlayer, updatePlayer } from "./entities/player.js";
-
 const B=window.BABYLON;
 const canvas=document.getElementById("renderCanvas");
 const engine=new B.Engine(canvas,true,{preserveDrawingBuffer:true,stencil:true,antialias:true});
@@ -13,8 +10,8 @@ const hemi=new B.HemisphericLight("sky",new B.Vector3(0,1,0),scene);hemi.intensi
 const sun=new B.DirectionalLight("sun",new B.Vector3(-.45,-1,.35),scene);
 sun.position=new B.Vector3(25,45,-25);sun.intensity=1.1;
 
-const world=createNewarkWorld(B,scene);
-const player=createPlayer(B,scene,world.spawn);
+const world=window.AsteraWorld.createNewarkWorld(B,scene);
+const player=window.AsteraPlayer.createPlayer(B,scene,world.spawn);
 const keys=new Set();
 const help=document.getElementById("help");
 let exitMessageShown=false;
@@ -29,7 +26,7 @@ window.addEventListener("blur",()=>keys.clear());
 let last=performance.now();
 engine.runRenderLoop(()=>{
   const now=performance.now(),dt=Math.min((now-last)/1000,.04);last=now;
-  const result=updatePlayer(B,player,keys,world,dt);
+  const result=window.AsteraPlayer.updatePlayer(B,player,keys,world,dt);
   const target=new B.Vector3(player.position.x,0,player.position.z);
   camera.setTarget(B.Vector3.Lerp(camera.target,target,.075));
   if(result.enteredNorth&&!exitMessageShown){
