@@ -7,38 +7,6 @@
   let renderer, scene, camera, town, player, keys = new Set(), frame = 0;
 
   const say = (s) => { status.textContent = s; };
-  const start = async (file) => {
-    say("Đang giải nén Undella Town...");
-    try {
-      const zip = await JSZip.loadAsync(file);
-      const daeName = Object.keys(zip.files).find(n => !zip.files[n].dir && n.toLowerCase().endsWith(".dae"));
-      if (!daeName) throw new Error("Không tìm thấy file DAE trong ZIP.");
-      const root = daeName.slice(0, daeName.lastIndexOf("/") + 1);
-      const blobs = new Map();
-      await Promise.all(Object.keys(zip.files).filter(n => !zip.files[n].dir && /\.(png|jpe?g|webp)$/i.test(n)).map(async n => {
-        const ext = n.split(".").pop().toLowerCase();
-        const mime = ext === "jpg" || ext === "jpeg" ? "image/jpeg" : ext === "webp" ? "image/webp" : "image/png";
-        blobs.set(n, URL.createObjectURL(new Blob([await zip.files[n].async("uint8array")], {type:mime})));
-      }));
-      const manager = new B.LoadingManager();
-      manager.setURLModifier(url => {
-        const clean = decodeURIComponent(url.split(/[?#]/)[0]).replace(/\\/g,"/");
-        const candidates = [clean, root + clean, clean.replace(/^\.\//,"")];
-        let found = candidates.find(x => blobs.has(x));
-        if (!found) {
-          const base = clean.split("/").pop();
-          found = [...blobs.keys()].find(x => x.split("/").pop() === base);
-        }
-        return found ? blobs.get(found) : url;
-      });
-      say("Đang nạp mô hình và texture...");
-      const loader = new B.ColladaLoader(manager);
-      const data = await new Promise((resolve,reject) => loader.load(URL.createObjectURL(new Blob([zip.files[daeName].async ? "" : ""])), resolve, undefined, reject));
-    } catch(e) {
-      console.error(e);
-      say("Chưa nạp được map: " + e.message);
-    }
-  };
 
   // ColladaLoader needs the DAE text; keep texture paths virtualized through LoadingManager.
   async function loadZip(file) {
@@ -65,12 +33,11 @@
       const loader=new B.ColladaLoader(manager);
       const collada=loader.parse(daeText,"");
       town=collada.scene;
-      town.rotation.x=-Math.PI/2;
       town.updateMatrixWorld(true);
       const box=new B.Box3().setFromObject(town);
       const size=box.getSize(new B.Vector3()), center=box.getCenter(new B.Vector3());
       town.position.sub(center);
-      town.position.y -= box.min.y;
+      town.position.y -= (box.min.y-center.y);
       town.scale.setScalar(1);
       scene.add(town);
 
