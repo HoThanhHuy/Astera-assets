@@ -1,29 +1,45 @@
 # Newark map source selection
 
-## Primary choice: Nuvema Town
+## Primary choice: Undella Town
 
-The original **Nuvema Town** archive from the repository's `main` branch is the best starting point for Newark.
+The original **Undella Town** archive is now the primary source map for Newark.
 
 Why it fits the approved Newark brief:
-- Nuvema is a small starter town rather than a large city.
-- Its scene contains the professor's laboratory/research-building landmark.
-- Its compact residential layout is closer to Newark's intended scale than a resort city.
-- It gives us a coherent authored map to adapt instead of hand-building every house and terrain piece.
+- Its coastal setting gives us a much stronger starting point for Newark's seaside identity.
+- The shoreline, beach/resort structures, paths and waterfront layout can provide a ready-made foundation.
+- We can adapt the town rather than construct the entire environment from procedural primitives.
 
-Newark remains our own setting. We will adapt the source layout and art to the approved brief: about 15 houses, a coastal atmosphere, beach/harbour details, and exactly one overland exit to the north. Do not assume the original Nuvema map already satisfies every Newark constraint.
+## Key adaptation: Pokémon Research Centre
 
-## Secondary coastal reference: Undella Town
+The blue building in the Undella source map will be repurposed as Newark's **Pokémon Research Centre**.
 
-The **Undella Town** archive is included as a secondary reference for coastal/resort scenery and shoreline ideas. It is not the primary layout because its town identity and scale are less suitable for Newark's small research-town starting area.
+Planned treatment:
+- Preserve the building's footprint and recognizable architecture where practical.
+- Replace/rework its blue exterior treatment, signage and entrance details so it reads clearly as a research facility.
+- Add Pokémon Research Centre signage and appropriate scientific details.
+- Keep the building accessible from the town's main pedestrian route.
+
+## Newark constraints to preserve
+
+Undella is a source, not a final design. Adapt the scene to the approved Newark brief:
+- Small coastal starter town, approximately 15 houses/residential buildings.
+- Strong beach, sea and harbour atmosphere.
+- The harbour is a destination/scenic area, not an overland map exit.
+- Exactly one overland exit: the road to the north.
+- Newark is the player's starting location in southeast Astera.
 
 ## Source archives
 
-Both archives were copied byte-for-byte from the repository's `main` branch into this branch:
-- `source-maps/Nuvema Town.zip` — primary layout/asset source.
-- `source-maps/Undella Town.zip` — coastal reference.
+Both source archives remain preserved byte-for-byte in this branch:
+- `source-maps/Undella Town.zip` — primary map source.
+- `source-maps/Nuvema Town.zip` — retained as an optional architectural/research-lab reference.
 
-The original ZIPs at repository root are untouched. These copies are working inputs only; no source files have been edited.
+The original archives at repository root are untouched. Do not edit the source ZIPs; extract and convert into derived working assets.
 
-## Next implementation step
+## Implementation sequence
 
-Inspect and extract the Nuvema archive into a derived working folder, verify the DAE model and all referenced textures, then convert the scene to a Babylon.js-friendly format (preferably glTF/GLB). Preserve source files unchanged. After import, compare the rendered scene with the Newark design brief and adapt only the required differences.
+1. Extract Undella into a derived working folder and inspect its DAE scene and referenced textures.
+2. Convert the scene to Babylon.js-friendly glTF/GLB while preserving source files.
+3. Identify the blue building and confirm its mesh/material structure.
+4. Re-skin and relabel that building as the Pokémon Research Centre.
+5. Adapt the rest of the scene to Newark's north-only exit and starting-town layout.
