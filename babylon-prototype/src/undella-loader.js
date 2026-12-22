@@ -82,7 +82,17 @@
       const span=Math.max(size.x,size.z);
       camera.position.set(span*.78,span*.9,span*.95);
       camera.near=.1;camera.far=span*10;camera.lookAt(0,0,0);camera.updateProjectionMatrix();
-      player=new B.Mesh(new B.CapsuleGeometry(Math.max(.35,span*.008),Math.max(.45,span*.012),4,8),new B.MeshStandardMaterial({color:"#2f6b91"}));
+      // Three.js r128 does not include CapsuleGeometry; build a capsule from
+      // a cylinder and two spheres so the placeholder works with this CDN version.
+      const playerMat=new B.MeshStandardMaterial({color:"#2f6b91"});
+      const pr=Math.max(.28,span*.006);
+      const ph=Math.max(.9,span*.018);
+      player=new B.Group();
+      const torso=new B.Mesh(new B.CylinderGeometry(pr,pr,ph,12),playerMat);
+      player.add(torso);
+      const capGeo=new B.SphereGeometry(pr,12,8);
+      const capTop=new B.Mesh(capGeo,playerMat);capTop.position.y=ph/2;player.add(capTop);
+      const capBottom=new B.Mesh(capGeo,playerMat);capBottom.position.y=-ph/2;player.add(capBottom);
       player.position.set(0,Math.max(.5,span*.008),0);scene.add(player);
       say("Map Undella đã nạp. Dùng WASD / phím mũi tên để di chuyển. " + (blueMeshes.length?"Research Centre đã được đổi màu.":""));
       $("mapPicker").style.display="none";
