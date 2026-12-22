@@ -5,22 +5,31 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Astera — Newark</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9ac9d0;font-family:Inter,system-ui,sans-serif}
-#renderCanvas{width:100%;height:100%;display:block;touch-action:none;outline:none}
-#hud{position:fixed;left:18px;top:16px;color:#173b40;background:#fff8e8e8;border:2px solid #765c3e;border-radius:12px;padding:11px 15px;box-shadow:0 4px 18px #254b4b33;pointer-events:none}
-#hud strong{display:block;font-size:18px;letter-spacing:.08em}#hud small{display:block;margin-top:3px;font-size:11px;letter-spacing:.08em}
-#help{position:fixed;right:18px;bottom:16px;color:#173b40;background:#fff8e8e8;border:2px solid #765c3e;border-radius:10px;padding:9px 12px;font-size:12px}
-#loading{position:fixed;inset:0;display:grid;place-items:center;background:#d5e8d4;color:#29483d;font-weight:700;letter-spacing:.12em;z-index:2;transition:opacity .5s}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9bcbd0;font-family:Inter,system-ui,sans-serif}
+#renderCanvas{width:100%;height:100%;display:block;outline:none}
+#hud,#help,#mapPicker{position:fixed;color:#173b40;background:#fff8e8ed;border:2px solid #765c3e;border-radius:12px;box-shadow:0 4px 18px #254b4b33}
+#hud{left:18px;top:16px;padding:11px 15px;pointer-events:none}#hud strong{display:block;font-size:18px;letter-spacing:.08em}#hud small{display:block;margin-top:3px;font-size:11px;letter-spacing:.08em}
+#help{right:18px;bottom:16px;padding:9px 12px;font-size:12px;pointer-events:none}
+#mapPicker{inset:50% auto auto 50%;transform:translate(-50%,-50%);width:min(440px,calc(100vw - 32px));padding:24px;text-align:center;z-index:3}
+#mapPicker h2{margin:0 0 8px;font-size:22px}#mapPicker p{font-size:14px;line-height:1.5;margin:8px 0 16px}
+#mapPickButton{border:0;border-radius:8px;padding:12px 18px;background:#356d77;color:white;font-weight:700;font-size:14px;cursor:pointer}
+#mapStatus{font-size:12px;color:#52645a;min-height:18px;margin-top:12px}
 </style>
 </head>
 <body>
 <canvas id="renderCanvas"></canvas>
 <div id="hud"><strong>NEWARK</strong><small>ASTERA · THE GREAT BLUE COAST</small></div>
 <div id="help">W A S D / ↑ ← ↓ → &nbsp; Di chuyển</div>
-<div id="loading">ASTERA · NEWARK</div>
-<script src="https://cdn.babylonjs.com/babylon.js"></script>
-<script src="./src/world/newark.js"></script>
-<script src="./src/entities/player.js"></script>
-<script src="./src/main.js"></script>
+<div id="mapPicker">
+<h2>Newark · Undella Edition</h2>
+<p>Chọn file <b>Undella Town.zip</b> trong thư mục <b>source-maps</b> của bản ZIP vừa giải nén. Prototype sẽ tự giải nén map và texture trong trình duyệt.</p>
+<button id="mapPickButton">CHỌN UNDella TOWN.ZIP</button>
+<input id="mapFile" type="file" accept=".zip,application/zip" hidden>
+<div id="mapStatus">Chưa nạp bản đồ.</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/ColladaLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="./src/undella-loader.js"></script>
 </body>
 </html>
