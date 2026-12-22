@@ -50,6 +50,23 @@
       const loader=new B.ColladaLoader(manager);
       const collada=loader.parse(daeText,"");
       town=collada.scene;
+
+      // Claude's renderer draws both sides of every triangle (WebGL's default
+      // when face-culling is not enabled). Three.js normally culls back faces.
+      // Some BW2/Collada ground sections have inconsistent winding, which can
+      // make one half of a large floor disappear. Match Claude's two-sided draw.
+      let meshCount=0, materialCount=0;
+      town.traverse(o=>{
+        if(!o.isMesh)return;
+        meshCount++;
+        const mats=Array.isArray(o.material)?o.material:[o.material];
+        mats.forEach(m=>{
+          if(!m)return;
+          materialCount++;
+          m.side=B.DoubleSide;
+          m.needsUpdate=true;
+        });
+      });
       town.updateMatrixWorld(true);
       const box=new B.Box3().setFromObject(town);
       const size=box.getSize(new B.Vector3()), center=box.getCenter(new B.Vector3());
@@ -110,7 +127,7 @@
       const capBottom=new B.Mesh(capGeo,playerMat);capBottom.position.y=-ph/2;player.add(capBottom);
       player.position.set(0,Math.max(.5,span*.008),0);scene.add(player);
       setupFollowCamera(new B.Box3().setFromObject(town));
-      say("Map Undella đã nạp. Dùng WASD / phím mũi tên để di chuyển. " + (blueMeshes.length?"Research Centre đã được đổi màu.":""));
+      say("Map Undella đã nạp ("+meshCount+" mesh, "+materialCount+" vật liệu). Dùng WASD / phím mũi tên để di chuyển. " + (blueMeshes.length?"Research Centre đã được đổi màu.":""));
       $("mapPicker").style.display="none";
       if(!frame) animate();
       window._asteraTextureUrls=[...blobs.values()];
