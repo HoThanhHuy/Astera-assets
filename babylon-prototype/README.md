@@ -25,4 +25,4 @@ This remains an early prototype, not a finished map or game. Geometry is procedu
 
 
 ## Selected map source
-See [MAP_SELECTION.md](./MAP_SELECTION.md). Newark will use Nuvema Town as its primary source layout, with Undella Town as a coastal visual reference.
+See [MAP_SELECTION.md](./MAP_SELECTION.md). Newark now uses Undella Town as its primary source map. Its blue building is planned to become the Pokémon Research Centre; Nuvema is retained as an optional architectural reference.
