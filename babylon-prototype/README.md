@@ -1,16 +1,24 @@
 # Astera — Newark (Babylon.js browser prototype)
 
-This is a separate browser-first experiment on branch `Astera/babylon`. It does not replace or modify the Godot work or Claude's branch.
+A browser-first prototype on branch `Astera/babylon`. This branch is independent from Claude's work and does not overwrite the preserved Godot experiments on `Astera/chatgpt`.
 
 ## Run
 1. Download this branch as a ZIP and extract it.
 2. Open `babylon-prototype/index.html` in Chrome or Edge.
 3. Keep an internet connection for the Babylon.js CDN script.
 
-## Prototype
-- 3D coastal town blockout for Newark.
-- 15 placeholder houses, research centre, central streets, trees, beach and pier.
-- WASD / arrow-key movement.
-- Camera orbit/zoom with mouse wheel and drag.
+## Current prototype
+- Procedural 3D coastal-town blockout with 15 placeholder houses.
+- Pokémon Research Centre, internal streets, plaza, trees, beach, pier and harbour hut.
+- Player movement with WASD / arrow keys.
+- Fixed oblique camera that follows the player.
+- Basic collision against buildings and trees.
+- Newark has one intended overland exit: the northern road. The harbour is scenery/destination, not another map exit.
 
-This is an early visual/playability test, not a finished game. Geometry is procedural placeholder art; original BW2 assets will be integrated after the layout and camera are approved.
+## Code layout
+- `index.html`: page shell and Babylon.js loader.
+- `src/main.js`: engine, scene, camera, input loop and HUD.
+- `src/world/newark.js`: Newark geometry, world bounds and collision data.
+- `src/entities/player.js`: player placeholder and movement/collision.
+
+This remains an early prototype, not a finished map or game. Geometry is procedural placeholder art; repository BW2 assets will be integrated only after the layout and runtime have been reviewed.
