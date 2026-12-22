@@ -4,9 +4,49 @@
   const picker = $("mapFile");
   const canvas = $("renderCanvas");
   const B = window.THREE;
-  let renderer, scene, camera, town, player, keys = new Set(), frame = 0;
+  let renderer, scene, camera, town, player, keys = new Set(), frame = 0, mapBounds = null;
 
   const say = (s) => { status.textContent = s; };
+
+
+  // Fit the complete map in a fixed isometric camera view.
+  function fitMapCamera(bounds) {
+    if (!bounds || bounds.isEmpty()) return;
+    mapBounds = bounds.clone();
+    const size = bounds.getSize(new B.Vector3());
+    const center = bounds.getCenter(new B.Vector3());
+    const span = Math.max(size.x, size.y, size.z, 1);
+    const direction = new B.Vector3(1, 1.15, 1).normalize();
+    camera = new B.OrthographicCamera(-1, 1, 1, -1, 0.1, span * 12);
+    camera.position.copy(center).addScaledVector(direction, span * 4);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(center);
+    camera.updateMatrixWorld(true);
+    const right = new B.Vector3().setFromMatrixColumn(camera.matrixWorld, 0);
+    const up = new B.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const p = new B.Vector3(x, y, z).sub(center);
+          const px = p.dot(right), py = p.dot(up);
+          minX = Math.min(minX, px); maxX = Math.max(maxX, px);
+          minY = Math.min(minY, py); maxY = Math.max(maxY, py);
+        }
+      }
+    }
+    const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+    const width = Math.max(maxX - minX, (maxY - minY) * aspect) * 1.12;
+    const height = width / aspect;
+    const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
+    camera.left = midX - width / 2;
+    camera.right = midX + width / 2;
+    camera.top = midY + height / 2;
+    camera.bottom = midY - height / 2;
+    camera.near = 0.1;
+    camera.far = span * 12;
+    camera.updateProjectionMatrix();
+  }
 
   // ColladaLoader needs the DAE text; keep texture paths virtualized through LoadingManager.
   async function loadZip(file) {
@@ -79,9 +119,8 @@
         say("Đã nạp map. Chưa tự nhận diện được tòa nhà xanh; cần chỉnh thủ công sau khi xem cảnh.");
       }
 
-      const span=Math.max(size.x,size.z);
-      camera.position.set(span*.78,span*.9,span*.95);
-      camera.near=.1;camera.far=span*10;camera.lookAt(0,0,0);camera.updateProjectionMatrix();
+      const span=Math.max(size.x,size.y,size.z);
+      fitMapCamera(new B.Box3().setFromObject(town));
       // Three.js r128 does not include CapsuleGeometry; build a capsule from
       // a cylinder and two spheres so the placeholder works with this CDN version.
       const playerMat=new B.MeshStandardMaterial({color:"#2f6b91"});
@@ -112,8 +151,11 @@
     scene=new B.Scene();scene.background=new B.Color("#9bcbd0");
     scene.add(new B.HemisphereLight(0xffffff,0x758c6c,1.5));
     const sun=new B.DirectionalLight(0xffffff,1.2);sun.position.set(100,180,80);scene.add(sun);
-    camera=new B.PerspectiveCamera(42,innerWidth/innerHeight,.1,10000);
-    window.addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+    camera=new B.OrthographicCamera(-10,10,10,-10,.1,10000);
+    window.addEventListener("resize",()=>{
+      renderer.setSize(innerWidth,innerHeight);
+      if(mapBounds) fitMapCamera(mapBounds);
+    });
     window.addEventListener("keydown",e=>keys.add(e.key.toLowerCase()));
     window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
     picker.addEventListener("change",e=>{if(e.target.files[0])loadZip(e.target.files[0]);});
@@ -127,8 +169,6 @@
       if(keys.has("s")||keys.has("arrowdown"))player.position.z+=step;
       if(keys.has("a")||keys.has("arrowleft"))player.position.x-=step;
       if(keys.has("d")||keys.has("arrowright"))player.position.x+=step;
-      const desired=new B.Vector3(player.position.x+camera.position.x*.0,camera.position.y,player.position.z+camera.position.z);
-      camera.position.lerp(desired,.025);camera.lookAt(player.position.x,0,player.position.z);
     }
     renderer.render(scene,camera);
   }
