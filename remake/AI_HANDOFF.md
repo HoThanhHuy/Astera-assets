@@ -26,7 +26,7 @@
 1. **Exactly one overland exit, and it leads north.** In the model this is the sandy lane under the north gate (tiles x 48–52, trigger row y 11). It currently shows a "Route 1 comes later" message and sends the player back. Every other edge is sealed: the west end of the dunes is blocked (with rocks), the sea blocks south and east, and the other gate/blue structure is solid. The harbour is **not** an exit.
 2. **Harbour:** a wooden pier into the sea in front of the boardwalk, with a **fishing boat** moored beside it.
 3. **Lighthouse** on the beach, east of the pier.
-4. **Research Centre:** the Pokémon Center building is the town's landmark and is treated as the **Pokémon Research Centre** (name and interior to be changed later; sliding doors kept).
+4. **Research Centre:** the Pokémon Center building was removed and replaced by a real lab model: `t1_labo_01` (Professor Juniper's lab) with its door `door_t1_02`, taken from `Buildings - Nuvema Town/Nuvema Town.dae`, scaled 0.85 and placed on the old Pokémon Center spot (door tile 57,12). Its mesh and textures are stored in `game/tools/lab_src/` so the build is reproducible (`mods.lab` in `undella_mods.json`). Its interior is still the shared generic room. The Pokémon Center interior/sliding door are no longer used here. Alternative candidate not used: the `d13_house_01` building in `P2 Laboratory.zip`.
 5. Name and HUD banner: "Newark".
 6. The pier, boat and lighthouse are simple placeholder shapes (boxes and cylinders), not repository assets.
 

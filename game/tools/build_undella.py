@@ -27,8 +27,23 @@ for c in MODS.get('copies', []):          # extra houses: copy an existing house
     src = [m for m in f if m['obj'].startswith(c['from'])]
     for m in src: extra.append(shifted(m, c['dx'] * 16, c['dz'] * 16, c['name'] + ('#door' if '#door' in m['obj'] else ''), c.get('dy', 0)))
 f = f + extra
+# --- swap the Pokemon Center for Professor Juniper's lab model (Nuvema Town zip) = the Research Centre ---
+LAB = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lab_src')
+if MODS.get('lab'):
+    L = MODS['lab']; s = L['scale']
+    f = [m for m in f if not m['obj'].startswith(L['remove'])]
+    lab = json.load(open(LAB + '/lab_mesh.json'))
+    # lab model: door centre x=-104, front face z=-160, base y=2  ->  door x/front z/base y of the Pokemon Center it replaces
+    dx = L['door_x'] + 104 * s; dz = L['front_z'] + 160 * s; dy = L['base_y'] - 2 * s
+    for m in lab:
+        n = dict(m); P = list(m['pos'])
+        for i in range(0, len(P), 3): P[i] = P[i] * s + dx; P[i + 1] = P[i + 1] * s + dy; P[i + 2] = P[i + 2] * s + dz
+        n['pos'] = [round(v, 3) for v in P]; n['tex'] = 'lab_L' + m['tex'].split('_')[-1]
+        n['obj'] = L['name'] + ('#door' if m['obj'] == 'door_t1_02' else '')
+        f.append(n)
 # --- see-through textures (by alpha) and object textures (lit) ---
 def texpath(t):
+    if t.startswith('L'): return LAB + '/Nuvema Town_texture_%s.png' % t[1:]
     p = SRC + '/x/Undella Town_texture_%s.png' % t
     return p
 def texim(t):
